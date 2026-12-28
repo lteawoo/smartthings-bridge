@@ -1,0 +1,26 @@
+services:
+  bridge:
+    build: .
+    image: smartthings-bridge:0.4.0rc1
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    user: "${CAPBRIDGE_UID:-1000}:${CAPBRIDGE_GID:-1000}"
+    network_mode: host
+    mem_limit: 256m
+    cpus: 0.5
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - ${CAPBRIDGE_DATA:-./local}:/data
+      - ${CAPBRIDGE_REPORT:-./report}:/report
+    environment:
+      CAPBRIDGE_REPORT_DIR: /report
+    healthcheck:
+      test: ["CMD","python","-c","import os,time; assert 0<=time.time()-os.stat('/data/health.json').st_mtime<30"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+      start_period: 15s

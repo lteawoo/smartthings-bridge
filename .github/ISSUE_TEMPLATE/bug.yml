@@ -1,0 +1,24 @@
+name: Bug report
+description: Bug report for smartthings-bridge
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Remove identifiers, real addresses, credentials and raw logs.
+  - type: textarea
+    id: field0
+    attributes:
+      label: Version and installation method
+    validations:
+      required: true
+  - type: textarea
+    id: field1
+    attributes:
+      label: Steps using synthetic data
+    validations:
+      required: true
+  - type: textarea
+    id: field2
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true

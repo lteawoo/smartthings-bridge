@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/lteawoo/smartthings-bridge/security/advisories/new
+    about: Disclose vulnerabilities privately.
+  - name: Questions
+    url: https://github.com/lteawoo/smartthings-bridge/discussions
+    about: Ask for help or discuss ideas.

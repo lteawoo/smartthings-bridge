@@ -1,0 +1,24 @@
+name: Device compatibility
+description: Device compatibility for smartthings-bridge
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Remove identifiers, real addresses, credentials and raw logs.
+  - type: textarea
+    id: field0
+    attributes:
+      label: Manufacturer, model and firmware
+    validations:
+      required: true
+  - type: textarea
+    id: field1
+    attributes:
+      label: Integration path and capabilities
+    validations:
+      required: true
+  - type: textarea
+    id: field2
+    attributes:
+      label: What was tested and what remains unknown
+    validations:
+      required: true

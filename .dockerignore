@@ -1,0 +1,9 @@
+**
+!pyproject.toml
+!LICENSE
+!README.md
+!capbridge/
+!capbridge/adapters/
+!capbridge/**/*.py
+!capbridge/adapters/edge/
+!capbridge/adapters/edge/*.lua

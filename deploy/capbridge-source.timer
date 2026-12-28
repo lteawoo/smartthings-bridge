@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic source confirmation for SmartThings Bridge
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=120s
+AccuracySec=5s
+Unit=capbridge-source.service
+
+[Install]
+WantedBy=timers.target

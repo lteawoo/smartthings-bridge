@@ -1,0 +1,78 @@
+{
+  "mode": "shadow",
+  "instance": "demo",
+  "input_cap": "example123.bridgeInput",
+  "listen": "127.0.0.1",
+  "port": 18443,
+  "hub": "127.0.0.1",
+  "data": "./local",
+  "mqtt": {
+    "host": "127.0.0.1",
+    "port": 21883,
+    "isolated": true
+  },
+  "devices": {
+    "meter": {
+      "origin": "st",
+      "device": "10000000-0000-4000-8000-000000000001",
+      "name": "Meter",
+      "traits": [
+        "switch",
+        "power",
+        "energy"
+      ],
+      "slot": "main"
+    },
+    "climate": {
+      "origin": "ha",
+      "name": "Room climate",
+      "traits": [
+        "temperature",
+        "humidity",
+        "battery"
+      ],
+      "entities": {
+        "temperature": "sensor.room_temperature",
+        "humidity": "sensor.room_humidity",
+        "battery": "sensor.room_battery"
+      }
+    },
+    "lamp": {
+      "origin": "ha",
+      "kind": "light",
+      "name": "Lamp",
+      "traits": [
+        "switch",
+        "level",
+        "kelvin"
+      ],
+      "entities": {
+        "switch": "light.study",
+        "level": "light.study",
+        "kelvin": "light.study"
+      }
+    },
+    "shade": {
+      "origin": "ha",
+      "name": "Blind",
+      "traits": [
+        "shade",
+        "position"
+      ],
+      "entities": {
+        "shade": "cover.blind",
+        "position": "cover.blind"
+      }
+    },
+    "remote": {
+      "origin": "ha",
+      "name": "Button",
+      "traits": [
+        "button"
+      ],
+      "entities": {
+        "button": "event.remote"
+      }
+    }
+  }
+}

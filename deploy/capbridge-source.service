@@ -1,0 +1,22 @@
+[Unit]
+Description=Read SmartThings state for SmartThings Bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=capbridge
+Group=capbridge
+UMask=0077
+StateDirectory=capbridge-source
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/capbridge-source
+Environment=HOME=/var/lib/capbridge-source
+Environment=PATH=/opt/capbridge/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env capbridge -c /etc/capbridge/source.json snapshot /var/lib/capbridge-source/export/latest.json
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+TimeoutStartSec=110

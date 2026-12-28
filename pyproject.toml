@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smartthings-bridge"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+version = "0.4.0rc1"
+requires-python = ">=3.11"
+dependencies = ["aiohttp>=3.13.4,<4", "paho-mqtt>=2.1,<3", "PyYAML>=6,<7", "cryptography>=44"]
+description = "Local, capability-based SmartThings and Home Assistant bridge"
+
+[project.urls]
+Repository = "https://github.com/lteawoo/smartthings-bridge"
+Issues = "https://github.com/lteawoo/smartthings-bridge/issues"
+
+[project.scripts]
+capbridge = "capbridge.__main__:main"
+
+[project.optional-dependencies]
+test = ["lupa>=2.6,<3"]
+
+[tool.setuptools]
+packages = ["capbridge", "capbridge.adapters", "capbridge.adapters.edge"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 96
+
+[tool.setuptools.package-data]
+"capbridge.adapters.edge" = ["*.lua"]
