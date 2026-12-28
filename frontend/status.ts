@@ -1,5 +1,10 @@
 export type Status =
-  "current" | "stale" | "offline" | "disabled" | "error" | "waiting";
+  | "current"
+  | "stale"
+  | "offline"
+  | "disabled"
+  | "error"
+  | "waiting";
 export type Field = {
   id: string;
   channel?: string;
@@ -243,3 +248,30 @@ const examples = new Map([
 ]);
 export const exampleName = (name: string, en: boolean) =>
   en ? name : (examples.get(name) ?? name);
+
+export function latestField(d: Device) {
+  return d.fields.reduce<Field | undefined>(
+    (last, f) =>
+      f.at != null &&
+      Number.isFinite(f.at) &&
+      f.at >= 0 &&
+      (last?.at == null || f.at > last.at)
+        ? f
+        : last,
+    undefined,
+  );
+}
+
+export function reportTime(at: number | null | undefined) {
+  if (at == null || !Number.isFinite(at) || at < 0) return "—";
+  const date = new Date(at * 1000);
+  if (Number.isNaN(+date)) return "—";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    pad(date.getMonth() + 1) +
+    "/" +
+    pad(date.getDate()) +
+    " " +
+    [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":")
+  );
+}

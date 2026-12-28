@@ -66,6 +66,7 @@ import {
   type Product,
   type Field,
   type Device,
+  reportTime,
 } from "./status";
 import "./style.css";
 
@@ -233,7 +234,7 @@ function App() {
   const total = sum.length ? sum.reduce((a, n) => a + n, 0).toFixed(1) : "—";
   const stat = (s: Status) => statuses[s][+en];
   const age = (f?: Field) => {
-    if (f?.at == null || !doc.updated_at) return "—";
+    if (f?.at == null || doc.updated_at == null) return "—";
     const seconds = Math.max(
       0,
       Math.floor(
@@ -511,7 +512,7 @@ function App() {
               <span className="compact-demo">{ko("데모 · ", "Demo · ")}</span>
             )}
             <span className={doc.demo ? "time-label" : ""}>
-              {ko("업데이트", "Updated")} ·{" "}
+              {ko("상태 갱신", "Report updated")} ·{" "}
             </span>
             {doc.updated_at
               ? new Date(doc.updated_at * 1000).toLocaleTimeString("en-GB")
@@ -604,11 +605,15 @@ function App() {
                 <span>{b ? ko("항목", "Attribute") : ko("모델", "Model")}</span>
                 <span>{ko("현재 값", "Value")}</span>
                 <span>{ko("상태", "Status")}</span>
-                <span>{ko("마지막 수신", "Last report")}</span>
+                <span>{ko("항목 수신", "Field report")}</span>
               </div>
               {list.map((d) => {
                 const f =
                     d.fields.find((x) => x.status === state(d)) ?? d.fields[0],
+                  last =
+                    b || state(d) !== "current"
+                      ? f
+                      : (d.fields.find((x) => x.id === "power") ?? f),
                   Icon = symbol(d);
                 return (
                   <button
@@ -633,11 +638,17 @@ function App() {
                           : overview(d, en, reading)}
                     </strong>
                     {badge(state(d))}
-                    <small>
-                      {!b && state(d) !== "current"
-                        ? (f ? name(fieldKey(f)) : "") + " · "
+                    <small
+                      title={
+                        last
+                          ? name(fieldKey(last)) + " · " + reportTime(last.at)
+                          : undefined
+                      }
+                    >
+                      {!b && state(d) !== "current" && last
+                        ? name(fieldKey(last)) + " · "
                         : ""}
-                      {age(f)}
+                      {age(last)}
                     </small>
                     <ChevronRight size={16} className="more" />
                   </button>

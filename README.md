@@ -1,6 +1,6 @@
 # SmartThings Bridge
 
-[한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Architecture](docs/architecture/README.md) · [Security](SECURITY.md)
+[한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Preview checks](docs/en/preview.md) · [Architecture](docs/architecture/README.md) · [Security](SECURITY.md)
 
 SmartThings Bridge connects selected devices in SmartThings and Home Assistant.
 Choose which platform owns each device and which readings to share. For example,
@@ -24,6 +24,8 @@ The 15 traits cover switch, power, energy, temperature, humidity, battery, level
 hue, saturation, shade, position, button, contact and motion. The [model](capbridge/model.py)
 defines units and bounds. Capability matching cannot guarantee a manufacturer's event
 delivery, local execution or control support. Some rules require cloud access.
+
+![Dashboard with synthetic devices](docs/en/dashboard.png)
 
 ## Try it offline
 

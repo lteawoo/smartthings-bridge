@@ -93,3 +93,16 @@ for (const product of ["bridge", "dawon"] as const) {
     "mqttport",
   );
 }
+
+import { latestField, reportTime } from "./status.ts";
+const earlier = { ...channel(0), at: 40, status: "stale" as const };
+const recent = { ...channel(0), at: 100 };
+equal(latestField(device(earlier, recent))?.at, 100);
+equal(latestField(device(recent, earlier))?.at, 100);
+equal(latestField(device({ ...earlier, at: null })), undefined);
+equal(reportTime(null), "—");
+equal(reportTime(NaN), "—");
+equal(
+  reportTime(new Date(2026, 0, 2, 3, 4, 5).getTime() / 1000),
+  "01/02 03:04:05",
+);

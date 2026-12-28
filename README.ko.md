@@ -1,6 +1,6 @@
 # SmartThings Bridge
 
-[English](README.md) · [빠른 시작](docs/ko/quickstart.md) · [구조](docs/architecture/README.md) · [보안](SECURITY.md)
+[English](README.md) · [빠른 시작](docs/ko/quickstart.md) · [시험판 검증과 복구](docs/ko/preview.md) · [구조](docs/architecture/README.md) · [보안](SECURITY.md)
 
 SmartThings에 연결한 콘센트의 소비전력을 Home Assistant에서 확인하거나, Home Assistant에 등록한 온도 센서를 SmartThings에서 볼 수 있습니다. 기기마다 어느 쪽에서 상태를 읽어 올지 정하고 필요한 항목만 공유하세요.
 
@@ -23,6 +23,8 @@ SmartThings에 연결한 콘센트의 소비전력을 Home Assistant에서 확�
 - 블라인드 상태와 열림 정도, 버튼 누름
 
 지원 여부와 갱신 주기는 기기마다 다릅니다. 일부 규칙은 클라우드 연결이 필요합니다.
+
+![예시 기기로 보는 관리 화면](docs/ko/dashboard.png)
 
 ## 실물 기기 없이 확인하기
 

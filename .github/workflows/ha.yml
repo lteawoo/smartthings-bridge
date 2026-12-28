@@ -21,13 +21,13 @@ jobs:
       - name: Exercise Discovery with synthetic devices on loopback
         run: |
           set -eu
-          ha=ghcr.io/home-assistant/home-assistant:stable
+          ha=ghcr.io/home-assistant/home-assistant:stable@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
           docker pull "$ha"
-          docker pull eclipse-mosquitto:2
+          docker pull eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
           trap 'docker rm -f lab-broker >/dev/null 2>&1 || true' EXIT
           printf 'allow_anonymous true\nlistener 21883 127.0.0.1\n' > "$RUNNER_TEMP/lab.conf"
           docker run -d --name lab-broker --network none --user 1883:1883 \
-            -v "$RUNNER_TEMP/lab.conf:/lab.conf:ro" eclipse-mosquitto:2 mosquitto -c /lab.conf
+            -v "$RUNNER_TEMP/lab.conf:/lab.conf:ro" eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4 mosquitto -c /lab.conf
           docker run --rm --network container:lab-broker --entrypoint python \
             -e CAPBRIDGE_DISPOSABLE_HA=1 -e PYTHONPATH=/lab \
             -v "$PWD/integration:/lab/integration:ro" -v "$PWD/capbridge:/lab/capbridge:ro" \

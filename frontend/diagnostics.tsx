@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import {
   state,
+  latestField,
+  reportTime,
   type Snapshot,
   type Device,
   type Field,
@@ -83,6 +85,7 @@ export function Diagnostics({
         ? "SmartThings"
         : "—";
   const issue = d?.fields.find((f) => f.status === state(d));
+  const last = d && latestField(d);
   const hint = doc.stale
     ? t(
         "수집기 실행 상태와 파일 경로를 확인하세요.",
@@ -207,6 +210,12 @@ export function Diagnostics({
               </details>
             </div>
           )}
+        {doc.updated_at != null && (
+          <Row
+            label={t("상태 파일 갱신", "Report updated")}
+            value={reportTime(doc.updated_at)}
+          />
+        )}
         {doc.connections.map((c) => (
           <div key={c.id} className="detail">
             <div>
@@ -462,6 +471,20 @@ export function Diagnostics({
         </div>
       ) : (
         <>
+          <div className="receipt-bar">
+            <History aria-hidden="true" size={17} />
+            <div>
+              <b>{t("마지막 수신", "Last report")}</b>
+              {last && (
+                <small>
+                  {name(fieldKey(last))} · {age(last)}
+                </small>
+              )}
+            </div>
+            <strong>
+              {last ? reportTime(last.at) : t("기록 없음", "No reports")}
+            </strong>
+          </div>
           {hint && (
             <div className="notice">
               <CircleAlert />
@@ -472,7 +495,11 @@ export function Diagnostics({
             <div className="detail" key={fieldKey(f)}>
               <div>
                 {name(fieldKey(f))}
-                <small>{age(f)}</small>
+                <small>
+                  {f.at == null
+                    ? t("수신 기록 없음", "No reports")
+                    : reportTime(f.at)}
+                </small>
               </div>
               <b>
                 {f.status === "current" && f.value == null

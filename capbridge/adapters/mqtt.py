@@ -139,6 +139,7 @@ class HomeMQTT:
         )
         self.connected = False
         self.last = {}
+        self.refresh_at = None
         self.loop = asyncio.get_running_loop()
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = lambda *_: self.loop.call_soon_threadsafe(self.down)
@@ -160,6 +161,7 @@ class HomeMQTT:
         self.client.loop_start()
 
     def down(self):
+        self.refresh_at = None
         self.connected = False
         self.last.clear()
 
@@ -182,21 +184,16 @@ class HomeMQTT:
         self.announce()
 
     def announce(self):
-        configs = discovery(self.b.cfg)
-        db = self.b.db
-        with db:
-            for (topic,) in db.execute(
-                "select k from meta where k like 'homeassistant/%/config'"
-            ).fetchall():
-                if (
-                    topic not in configs
-                    and ("/capbridge_" + self.b.cfg["instance"] + "_") in topic
-                ):
-                    self.client.publish(topic, b"", 1, True)
-                    db.execute("delete from meta where k=?", (topic,))
-            for topic, data in configs.items():
-                self.client.publish(topic, json.dumps(data), 1, True)
-                db.execute("insert or ignore into meta values(?,?)", (topic, "owned"))
+        if not self.connected:
+            return
+        # A reconnect is not permission to remove retained entities. Only
+        # the explicit cleanup command may publish Discovery tombstones.
+        for topic, data in discovery(self.b.cfg).items():
+            self.client.publish(topic, json.dumps(data), 1, True)
+        # Clients subscribe to state asynchronously after parsing Discovery.
+        # Repeat the current snapshot once, never button events or commands.
+        if self.refresh_at is None:
+            self.refresh_at = self.loop.time() + 2
         self.last.clear()
         self.tick()
         self.client.publish(self.root + "/online", "online", 1, True)
@@ -228,6 +225,9 @@ class HomeMQTT:
     def tick(self):
         if not self.connected:
             return
+        if self.refresh_at is not None and self.loop.time() >= self.refresh_at:
+            self.refresh_at = None
+            self.last.clear()
         for i, d in self.b.devices.items():
             if d["origin"] == "st":
                 for k in d["traits"]:

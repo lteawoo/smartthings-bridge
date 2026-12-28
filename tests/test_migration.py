@@ -87,6 +87,30 @@ class Migration(unittest.TestCase):
             {"match": 1, "missing": 1, "unaligned": 1, "difference": 1},
         )
 
+    def test_arrival_gaps_per_field_independent_of_source_clock(self):
+        with TemporaryDirectory() as folder:
+            cfg = demo()
+            cfg.update(data=folder, observe_events=True)
+            now = 1000
+            b = Bridge(cfg, Path(folder) / "bridge.sqlite", clock=lambda: now)
+            try:
+                evidence(b, "meter", "energy", 2, 991)
+                evidence(b, "meter", "power", 0, 992)
+                now += 20
+                evidence(b, "meter", "power", 0, 1011)
+                now += 100
+                evidence(b, "meter", "power", 5, 1119)
+                Monitor(b).record()
+            finally:
+                b.close()
+            rows = {e["trait"]: e for e in observation(cfg)["events"]}
+            self.assertIsNone(rows["energy"]["mean_gap_seconds"])
+            self.assertIsNone(rows["energy"]["max_gap_seconds"])
+            self.assertEqual(rows["power"]["last"], 1119)
+            self.assertEqual(rows["power"]["last_received"], 1120)
+            self.assertEqual(rows["power"]["mean_gap_seconds"], 60)
+            self.assertEqual(rows["power"]["max_gap_seconds"], 100)
+
     def test_evidence_survives_restart(self):
         with TemporaryDirectory() as folder:
             cfg = demo()
