@@ -150,7 +150,8 @@ def create_profile(path, roles, body, shadow=False):
     tmp = None
     try:
         result = {}
-        for role, spec in body["settings"].items():
+        for role in roles:
+            spec = body["settings"][role]
             if not isinstance(spec, dict) or set(spec) != {
                 "host",
                 "port",
