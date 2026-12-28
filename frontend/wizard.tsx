@@ -35,11 +35,11 @@ const labels: Record<string, [string, string]> = {
   tls: ["인증서", "Certificate"],
   ha: ["Home Assistant 설정", "Home Assistant settings"],
   mqtt: ["MQTT 설정", "MQTT settings"],
-  input_cap: ["SmartThings 입력 기능", "SmartThings input capability"],
-  source: ["기기 MQTT 설정", "Device MQTT settings"],
-  destination: ["HA MQTT 설정", "HA MQTT settings"],
+  input_cap: ["SmartThings 데이터 수신", "SmartThings input capability"],
+  source: ["기기 브로커 설정", "Device MQTT settings"],
+  destination: ["연동 브로커 설정", "Destination broker settings"],
   source_network: ["기기 브로커 연결", "Device broker connection"],
-  destination_network: ["HA 브로커 연결", "HA broker connection"],
+  destination_network: ["연동 브로커 연결", "Destination broker connection"],
 };
 function required(d: Candidate, k: string) {
   return (
@@ -152,7 +152,7 @@ export function Wizard({ doc, en, name, close }: Props) {
           "Settings changed or the review expired. Reload before continuing.",
         )
       : t(
-          "처리 결과를 확인하지 못했습니다. 설정을 다시 불러오세요.",
+          "변경 사항을 확인할 수 없습니다. 설정을 다시 불러오세요.",
           "Could not verify the result. Reload the configuration.",
         );
   return (
@@ -184,7 +184,7 @@ export function Wizard({ doc, en, name, close }: Props) {
         <>
           <h3>
             <LockKeyhole />
-            {t("조회 전용으로 실행 중입니다", "Read-only dashboard")}
+            {t("현재는 설정을 볼 수만 있습니다", "Read-only dashboard")}
           </h3>
           <p>
             {t(
@@ -203,7 +203,7 @@ export function Wizard({ doc, en, name, close }: Props) {
                   "For a new installation, run capbridge init first.",
                 )
               : t(
-                  "처음이라면 기기 목록에 두 MQTT 서버 설정도 넣으세요.",
+                  "처음 설정할 때는 기기 목록에 두 브로커의 연결 정보도 입력하세요.",
                   "For a new installation, include both MQTT endpoints in the inventory.",
                 )}
           </p>
@@ -244,7 +244,7 @@ export function Wizard({ doc, en, name, close }: Props) {
                   {isNew(c) ? (
                     <span className="pill">
                       <Plus />
-                      {t("새로 생성", "New file")}
+                      {t("새 파일", "New file")}
                     </span>
                   ) : (
                     <span
@@ -277,7 +277,7 @@ export function Wizard({ doc, en, name, close }: Props) {
                 </div>
               )}
               <div className="summary-line">
-                <b>{t("추가 가능한 기기", "Available devices")}</b>
+                <b>{t("추가할 수 있는 기기", "Available devices")}</b>
                 <strong>{rows.filter((d) => !d.selected).length}</strong>
               </div>
               {!canAdd && (
@@ -308,11 +308,11 @@ export function Wizard({ doc, en, name, close }: Props) {
               <p>
                 {bridge
                   ? t(
-                      "전달할 항목을 선택하세요. 새 기기는 상태만 공유합니다.",
+                      "공유할 정보를 선택하세요. 새 기기는 제어할 수 없습니다.",
                       "Choose the fields to share. New devices have controls disabled.",
                     )
                   : t(
-                      "선택한 플러그에서 측정값만 받습니다. 전원과 보고 주기는 바뀌지 않습니다.",
+                      "선택한 기기의 상태와 측정값을 받습니다. 전원이나 데이터 전송 주기는 바뀌지 않습니다.",
                       "Receive readings only. Power and reporting intervals stay unchanged.",
                     )}
               </p>
@@ -399,7 +399,7 @@ export function Wizard({ doc, en, name, close }: Props) {
               <p>
                 {checks.some(isNew)
                   ? t(
-                      "새 설정 파일을 만듭니다. 첫 저장을 되돌리면 이 파일도 삭제됩니다.",
+                      "새 설정 파일을 만듭니다. 처음 저장한 설정을 되돌리면 이 파일도 삭제됩니다.",
                       "This creates a new file. Undoing the first save removes it.",
                     )
                   : t(
@@ -410,7 +410,7 @@ export function Wizard({ doc, en, name, close }: Props) {
               {db.can_restore && (
                 <p>
                   {t(
-                    "지금 저장하면 이전 백업이 교체됩니다.",
+                    "지금 저장하면 이전 백업을 덮어씁니다.",
                     "Saving replaces the previous backup.",
                   )}
                 </p>
@@ -422,14 +422,20 @@ export function Wizard({ doc, en, name, close }: Props) {
               <h3>
                 <RotateCcw />
                 {t(
-                  "직전 설정으로 되돌릴까요?",
+                  "이전 설정으로 되돌릴까요?",
                   "Restore the previous configuration?",
                 )}
               </h3>
               <p>
                 {t(
-                  "마지막으로 추가한 기기가 설정에서 빠집니다. 첫 저장이었다면 새로 만든 설정 파일이 삭제될 수 있습니다. 기기 전원은 그대로 유지됩니다.",
-                  "This removes the latest additions. Restoring a first save can remove the new file. Device power will not change.",
+                  "마지막으로 추가한 기기를 목록에서 제거합니다. 기기 전원은 바뀌지 않습니다." +
+                    (!bridge && !demo
+                      ? " 처음 만든 설정 파일은 삭제될 수 있습니다."
+                      : ""),
+                  "This removes the latest additions. Device power will not change." +
+                    (!bridge && !demo
+                      ? " Undoing a first save may remove the new file."
+                      : ""),
                 )}
               </p>
             </>
@@ -451,7 +457,7 @@ export function Wizard({ doc, en, name, close }: Props) {
                         "Restart the bridge to load the file. Review SmartThings rules and drivers separately.",
                       )
                     : t(
-                        "수집기를 다시 시작하면 반영됩니다. 체크포인트를 사용한다면 기기 목록과 일치하는지 확인하세요.",
+                        "수집기를 다시 시작하면 새 설정이 적용됩니다. 저장해 둔 수집 기록이 있다면 기기 목록도 확인하세요.",
                         "Restart the collector to load the file. Check that any saved checkpoint matches your device list.",
                       )}
               </p>

@@ -978,8 +978,9 @@ header .diagnostics {
     max-width: 65px;
   }
   .intro span {
-    max-width: 96px;
+    max-width: 112px;
     flex-wrap: wrap;
+    gap: 3px;
   }
   .tools h2 {
     width: 100%;
@@ -1366,11 +1367,14 @@ header .diagnostics {
     font-size: 13px;
   }
 }
-.compact-demo {
+.intro .compact-demo {
   display: none;
 }
 @media (max-width: 790px) {
-  .compact-demo {
+  .intro .time-label {
+    display: none;
+  }
+  .intro .compact-demo {
     display: inline;
   }
 }
