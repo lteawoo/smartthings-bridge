@@ -1514,3 +1514,70 @@ header .diagnostics {
 .setup .detail .pill {
   flex-shrink: 0;
 }
+
+.start-guide {
+  counter-reset: step;
+}
+.start-guide li {
+  counter-increment: step;
+  display: grid;
+  gap: 6px;
+  position: relative;
+  padding: 15px 0 15px 34px;
+  border-top: 1px solid var(--rule);
+}
+.start-guide li::before {
+  content: counter(step);
+  position: absolute;
+  top: 15px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+.report-help code,
+.start-guide code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  user-select: all;
+}
+.broker [aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.setup .summary-line {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.setup p > small {
+  display: block;
+}
+
+.report-help {
+  display: grid;
+  gap: 6px;
+  border-left: 3px solid var(--bad);
+  padding: 4px 12px;
+  margin: 14px 0;
+}
+.report-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 8px 0;
+}
+.report-help code,
+.report-help small {
+  display: block;
+  line-height: 1.55;
+}
+.report-help code {
+  margin-top: 6px;
+}

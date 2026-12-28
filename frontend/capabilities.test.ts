@@ -53,3 +53,43 @@ const next = sample("bridge", true);
 equal(changes(next, initial, 123).length, 0);
 next.connections[0].status = "offline";
 equal(changes(next, initial, 123)[0].status, "offline");
+
+import { recoverChoices, connectionIssue } from "./recovery.ts";
+import { fixture } from "./setup.ts";
+for (const product of ["bridge", "dawon"] as const) {
+  const session = fixture(product, true);
+  const rows = session.devices;
+  const row = rows.find((d) => !d.selected)!;
+  const draft = [{ id: row.id, fields: row.fields }];
+  equal(recoverChoices(rows, rows, draft).length, 1);
+  for (const changed of [
+    { name: "Other" },
+    { selected: true },
+    { fields: [] },
+    { firmware: "new" },
+  ]) {
+    equal(recoverChoices(rows, [{ ...row, ...changed }], draft).length, 0);
+  }
+  equal(recoverChoices(rows, [], draft).length, 0);
+  const endpoint = {
+    host: "localhost",
+    port: 21883,
+    username: "",
+    secret: "",
+    certificate: "",
+  };
+  const check = (changes: Partial<typeof endpoint>) =>
+    connectionIssue({ ...session, shadow: false }, "Example", {
+      mqtt: { ...endpoint, ...changes },
+    })?.[0];
+  equal(check({}), undefined);
+  equal(check({ username: "user" }), "mqttsecret");
+  equal(check({ secret: "example" }), "mqttuser");
+  equal(check({ host: "example.invalid" }), "mqttca");
+  equal(
+    connectionIssue({ ...session, shadow: true }, "Example", {
+      mqtt: { ...endpoint, port: 1883 },
+    })?.[0],
+    "mqttport",
+  );
+}

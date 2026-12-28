@@ -119,3 +119,21 @@ Start the dashboard in another terminal with `--inventory local/st.json`. Omit t
 After pairing the Edge input, add `--driver DRIVER_ID --journal local/rules.json` to watch to compare rules. After review, add `--apply` to create missing input rules. Changed rules require review. Preview `rules DRIVER_ID local/rules.json` with the same journal before using `--apply --prune` for obsolete managed rules.
 
 `capbridge -c local/config.json cleanup` counts HA Discovery entries present only in the previous configuration. Add `--apply` to clear those retained entries.
+
+## Before starting or restoring a receiver
+
+Run `capbridge -c local/config.json doctor` as the service user. For a restored copy,
+point `-c` at its configuration. These checks use local files only. They cannot confirm
+a login, live connectivity or device delivery. An empty selection is expected after init.
+
+| Issue | Next step |
+|---|---|
+| `missing-installation`, `invalid-tls-material` | Check the data directory, clock and listen address. Restore the matching root, server certificate and key together. |
+| `invalid-ha-endpoint`, `invalid-ha-token-file` | Use a WebSocket URL with wss outside loopback. Check that the service can read a nonempty token file. |
+| `invalid-mqtt-endpoint`, `unsafe-shadow-mqtt` | Check the host and port. Shadow mode requires an isolated loopback broker on a dedicated port other than 1883. |
+| `invalid-mqtt-credentials`, `invalid-mqtt-ca` | Pair the username with a readable, nonempty password file. For a remote broker supply a valid CA file. |
+
+After starting a single receiver, run `capbridge -c local/config.json status`.
+For `missing-health-report`, check the data directory and wait for the first report.
+For `invalid-health-report`, check read permissions and wait for the receiver to
+replace the file. Both return a stale status and a nonzero exit code.

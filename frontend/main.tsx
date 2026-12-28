@@ -192,7 +192,7 @@ function App() {
     open("");
     show(false);
   }
-  if (!doc || api.isError)
+  if (!doc || (api.isError && !(wizard && details)))
     return (
       <main className="fallback">
         <Radio />
@@ -727,15 +727,26 @@ function App() {
               </Button>
             </Dialog.Close>
             {wizard ? (
-              <Wizard
-                doc={doc}
-                en={en}
-                name={name}
-                close={() => {
-                  show(false);
-                  if (history.state?.panel) history.back();
-                }}
-              />
+              <>
+                {" "}
+                {api.isError && (
+                  <div role="alert" className="notice">
+                    {ko(
+                      "상태 갱신이 끊겼습니다. 입력한 내용은 유지됩니다.",
+                      "Status updates interrupted. Your draft is still here.",
+                    )}
+                  </div>
+                )}
+                <Wizard
+                  doc={doc}
+                  en={en}
+                  name={name}
+                  close={() => {
+                    show(false);
+                    if (history.state?.panel) history.back();
+                  }}
+                />
+              </>
             ) : id && !chosen ? (
               <small>
                 {ko(

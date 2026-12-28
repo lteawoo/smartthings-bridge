@@ -1,4 +1,4 @@
-import { type Snapshot, type Product } from "./status";
+import type { Snapshot, Product } from "./status";
 export type Candidate = {
   id: string;
   name: string;
