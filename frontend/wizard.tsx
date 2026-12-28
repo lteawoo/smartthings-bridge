@@ -144,6 +144,40 @@ export function Wizard({ doc, en, name, close }: Props) {
   useEffect(() => {
     void run("load");
   }, []);
+  useEffect(() => {
+    if (
+      demo ||
+      !db?.enabled ||
+      step !== 0 ||
+      profile ||
+      busy ||
+      error ||
+      editing ||
+      count > 0
+    )
+      return;
+    let stopped = false;
+    const timer = window.setInterval(async () => {
+      if (document.hidden || locked.current) return;
+      try {
+        const latest = await setup();
+        if (
+          !stopped &&
+          !locked.current &&
+          (latest.revision !== db.revision ||
+            latest.token !== db.token ||
+            !latest.enabled)
+        )
+          set(latest);
+      } catch {
+        if (!stopped && !locked.current) fail("refresh");
+      }
+    }, 15000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [demo, db, step, profile, busy, error, editing, count]);
   const blocked = checks.some(
     (c) =>
       c.status === "error" &&
@@ -213,15 +247,20 @@ export function Wizard({ doc, en, name, close }: Props) {
     ],
   };
   const message =
-    error === "stale" || error === "review_required"
+    error === "refresh"
       ? t(
-          "설정이 바뀌었거나 검토 시간이 지났습니다. 다시 확인하세요.",
-          "Settings changed or the review expired. Reload before continuing.",
+          "기기 목록을 갱신하지 못했습니다. 관리 화면 연결을 확인하세요.",
+          "Inventory refresh failed. Check the dashboard connection.",
         )
-      : t(
-          "변경 사항을 확인할 수 없습니다. 설정을 다시 불러오세요.",
-          "Could not verify the result. Reload the configuration.",
-        );
+      : error === "stale" || error === "review_required"
+        ? t(
+            "설정이 바뀌었거나 검토 시간이 지났습니다. 다시 확인하세요.",
+            "Settings changed or the review expired. Reload before continuing.",
+          )
+        : t(
+            "변경 사항을 확인할 수 없습니다. 설정을 다시 불러오세요.",
+            "Could not verify the result. Reload the configuration.",
+          );
   if (editing && db)
     return (
       <div className="setup">

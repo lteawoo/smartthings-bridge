@@ -124,9 +124,19 @@ function App() {
     [id, open] = useState(""),
     [details, show] = useState(false);
   useEffect(() => {
+    const changeProduct = () => {
+      if (!preview || !["#bridge", "#dawon"].includes(location.hash)) return;
+      setProduct(location.hash === "#dawon" ? "dawon" : "bridge");
+      setCompact(false);
+      reset();
+    };
+    window.addEventListener("hashchange", changeProduct);
     const close = () => show(!!history.state?.panel && !!origin.current);
     window.addEventListener("popstate", close);
-    return () => window.removeEventListener("popstate", close);
+    return () => {
+      window.removeEventListener("popstate", close);
+      window.removeEventListener("hashchange", changeProduct);
+    };
   }, []);
   const origin = useRef<HTMLButtonElement | null>(null);
   const api = useQuery({
@@ -485,6 +495,8 @@ function App() {
               value={product}
               onChange={(e) => {
                 setProduct(e.target.value as Product);
+                if (location.protocol === "file:")
+                  history.replaceState(null, "", "#" + e.target.value);
                 reset();
                 setCompact(false);
               }}

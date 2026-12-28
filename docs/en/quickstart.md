@@ -104,7 +104,7 @@ credentials and keep the local demo separate.
 
 The dashboard is read-only by default. Use a private directory and start with `--setup-config`. In **Device setup → New MQTT connection**, enter a name, host, port and optional account. Remote brokers require a PEM CA certificate. Demo mode never accepts credentials.
 
-**Add connection** immediately creates the server-side profile and credential files without contacting a broker. Select a profile and devices, review the projected entity count, then save. Restart the service to load the file. **Recheck** rereads files. **Recent status changes** shows up to 60 observations from the current tab, cleared on reload.
+**Add connection** immediately creates the server-side profile and credential files without contacting a broker. Select a profile and devices, review the projected entity count, then save. Restart the service to load the file. Before editing, the setup screen refreshes the inventory file every 15 seconds. **Recheck** reloads it immediately. **Recent status changes** shows up to 60 observations from the current tab, cleared on reload.
 
 Uncheck a registered device to review unlinking. This does not switch power. Stop the old collector before cleanup and review removals before another save replaces the backup. Change brokers separately from unlinking. Restore only rolls back the last configuration file. Profiles, external rules and deleted HA entries have separate lifecycles.
 
