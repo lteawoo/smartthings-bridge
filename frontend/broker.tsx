@@ -1,3 +1,4 @@
+import { connectionIssue } from "./recovery";
 import { useState } from "react";
 import { Server, Plus } from "lucide-react";
 import { setup, type Session } from "./setup";
@@ -9,7 +10,7 @@ type Props = {
   finish: (s?: Session, label?: string) => void;
 };
 export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
-  const [error, fail] = useState(false),
+  const [error, fail] = useState<string[]>([]),
     [busy, wait] = useState(false);
   const t = (a: string, b: string) => (en ? b : a);
   const roles = bridge ? ["mqtt"] : ["source", "destination"];
@@ -17,6 +18,7 @@ export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
     <form
       className="broker"
       autoComplete="off"
+      onInput={() => fail([])}
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
@@ -35,11 +37,19 @@ export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
             },
           ]),
         );
-        fail(false);
+
+        const issue = connectionIssue(db, label, settings);
+        if (issue) {
+          fail(issue);
+          const field = e.currentTarget.elements.namedItem(
+            issue[0],
+          ) as HTMLElement;
+          field.focus();
+          return;
+        }
+        fail([]);
         wait(true);
         try {
-          if (!label || db.profiles?.some((p) => p.name === label))
-            throw Error();
           const next = demo
             ? {
                 ...db,
@@ -61,8 +71,20 @@ export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
                 settings,
               });
           finish(next, label);
-        } catch {
-          fail(true);
+        } catch (err) {
+          fail(
+            err instanceof Error && err.message === "stale"
+              ? [
+                  "form",
+                  "설정이 바뀌었습니다. 취소한 뒤 다시 확인하세요.",
+                  "Settings changed. Cancel and recheck before retrying.",
+                ]
+              : [
+                  "form",
+                  "연결을 저장하지 못했습니다. 인증서와 폴더 쓰기 권한을 확인하세요.",
+                  "Could not save. Check the certificate and folder permissions.",
+                ],
+          );
         } finally {
           wait(false);
         }
@@ -92,10 +114,17 @@ export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
         {t("연결 이름", "Connection name")}
         <input
           name="alias"
+          aria-invalid={error[0] === "alias"}
+          aria-describedby={error[0] === "alias" ? "field-error" : undefined}
           maxLength={40}
           required
           placeholder={t("예: 작업실", "Office")}
         />
+        {error[0] === "alias" && (
+          <small id="field-error" role="alert" className="drift">
+            {error[en ? 2 : 1]}
+          </small>
+        )}
       </label>
       {roles.map((role, i) => (
         <fieldset key={role}>
@@ -111,28 +140,58 @@ export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
               {t("주소", "Host")}
               <input
                 name={role + "host"}
+                aria-invalid={error[0] === role + "host"}
+                aria-describedby={
+                  error[0] === role + "host" ? "field-error" : undefined
+                }
                 readOnly={demo}
                 defaultValue={db.shadow || demo ? "127.0.0.1" : ""}
                 required
               />
+              {error[0] === role + "host" && (
+                <small id="field-error" role="alert" className="drift">
+                  {error[en ? 2 : 1]}
+                </small>
+              )}
             </label>
             <label>
               {t("포트", "Port")}
               <input
                 name={role + "port"}
+                aria-invalid={error[0] === role + "port"}
+                aria-describedby={
+                  error[0] === role + "port" ? "field-error" : undefined
+                }
                 type="number"
                 min={1}
                 max={65535}
                 defaultValue={db.shadow || demo ? 21883 + i : 8883}
                 required
               />
+              {error[0] === role + "port" && (
+                <small id="field-error" role="alert" className="drift">
+                  {error[en ? 2 : 1]}
+                </small>
+              )}
             </label>
           </div>
           {!demo && (
             <>
               <label>
                 {t("사용자 이름", "Username")}
-                <input name={role + "user"} autoComplete="off" />
+                <input
+                  name={role + "user"}
+                  aria-invalid={error[0] === role + "user"}
+                  aria-describedby={
+                    error[0] === role + "user" ? "field-error" : undefined
+                  }
+                  autoComplete="off"
+                />
+                {error[0] === role + "user" && (
+                  <small id="field-error" role="alert" className="drift">
+                    {error[en ? 2 : 1]}
+                  </small>
+                )}
               </label>
               <label>
                 {t("비밀번호", "Password")}
@@ -140,11 +199,32 @@ export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
                   type="password"
                   autoComplete="new-password"
                   name={role + "secret"}
+                  aria-invalid={error[0] === role + "secret"}
+                  aria-describedby={
+                    error[0] === role + "secret" ? "field-error" : undefined
+                  }
                 />
+                {error[0] === role + "secret" && (
+                  <small id="field-error" role="alert" className="drift">
+                    {error[en ? 2 : 1]}
+                  </small>
+                )}
               </label>
               <label>
                 {t("CA 인증서 (PEM)", "CA certificate (PEM)")}
-                <textarea rows={2} name={role + "ca"} />
+                <textarea
+                  rows={2}
+                  name={role + "ca"}
+                  aria-invalid={error[0] === role + "ca"}
+                  aria-describedby={
+                    error[0] === role + "ca" ? "field-error" : undefined
+                  }
+                />
+                {error[0] === role + "ca" && (
+                  <small id="field-error" role="alert" className="drift">
+                    {error[en ? 2 : 1]}
+                  </small>
+                )}
               </label>
             </>
           )}
@@ -158,12 +238,9 @@ export function BrokerForm({ db, bridge, demo, en, finish }: Props) {
           )}
         </p>
       )}
-      {error && (
+      {error[0] === "form" && (
         <div role="alert" className="notice">
-          {t(
-            "다른 이름을 사용하거나 주소, 계정, 인증서를 확인하세요. 설정이 바뀌었다면 다시 불러오세요.",
-            "Check the name, address, account and certificate. Reload if the configuration changed.",
-          )}
+          {error[en ? 2 : 1]}
         </div>
       )}
       <div className="wizard-actions">

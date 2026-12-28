@@ -92,3 +92,21 @@ capbridge -c local/config.json watch local/st.json --interval 300
 Edge 드라이버와 입력 기기를 준비한 뒤 watch에 `--driver DRIVER_ID --journal local/rules.json`을 추가하면 규칙 변경을 비교합니다. 검토 후 `--apply`를 붙이면 누락된 수신 규칙만 만듭니다. 변경된 규칙은 직접 확인해야 합니다. 불필요한 규칙은 같은 기록 파일로 `rules DRIVER_ID local/rules.json`을 검토한 뒤 `--apply --prune`으로 정리합니다.
 
 `capbridge -c local/config.json cleanup`은 이전 설정에만 있던 HA Discovery 항목 수를 표시합니다. 실제로 해당 항목을 지우려면 같은 명령에 `--apply`를 붙입니다.
+
+## 처음 시작하거나 복원한 뒤 확인할 사항
+
+서비스를 실행할 계정으로 `capbridge -c local/config.json doctor`를 실행하세요.
+복원한 경우에는 `-c` 뒤에 복원한 설정 파일을 지정합니다. 이 검사는 로컬 파일만 읽습니다.
+로그인과 실제 연결, 기기 데이터 수신은 별도로 확인하세요. 초기 설정 직후에는 기기 목록이 비어 있어도 정상입니다.
+
+| 검사 결과 | 확인할 사항 |
+|---|---|
+| `missing-installation`, `invalid-tls-material` | 데이터 폴더, 시스템 시각, 수신 주소를 확인하세요. 루트 인증서와 서버 인증서, 키는 같은 백업에서 함께 복원하세요. |
+| `invalid-ha-endpoint`, `invalid-ha-token-file` | 다른 컴퓨터의 HA에 연결할 때는 wss 주소를 사용하세요. 토큰 파일이 비어 있지 않은지, 서비스에 읽기 권한이 있는지 확인하세요. |
+| `invalid-mqtt-endpoint`, `unsafe-shadow-mqtt` | 주소와 포트를 확인하세요. 시험 모드에서는 격리된 로컬 브로커와 1883 이외의 전용 포트가 필요합니다. |
+| `invalid-mqtt-credentials`, `invalid-mqtt-ca` | 사용자 이름과 비밀번호 파일을 함께 지정하세요. 파일 내용과 읽기 권한을 확인하세요. 원격 브로커에는 유효한 CA 인증서 파일이 필요합니다. |
+
+수신기 한 대만 실행한 뒤 `capbridge -c local/config.json status`로 확인하세요.
+`missing-health-report`가 나오면 데이터 폴더를 확인하고 첫 상태 보고서가 생길 때까지 기다리세요.
+`invalid-health-report`가 나오면 읽기 권한을 확인하고 수신기가 보고서를 갱신한 뒤 다시 확인하세요.
+두 경우 모두 상태를 최신으로 표시하지 않으며 종료 코드는 0이 아닙니다.

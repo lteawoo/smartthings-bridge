@@ -185,9 +185,13 @@ def checks(cfg, options):
     typed = any(d["origin"] == "st" and set(d["traits"]) != {"switch"} for d in proposed)
     return {
         "tls": not any(x in issues for x in ("missing-installation", "invalid-tls-material")),
-        "ha": not ha or bool(cfg.get("ha") or cfg.get("ha_snapshot")),
-        "mqtt": not st
-        or bool(cfg.get("mqtt") or (cfg["mode"] == "shadow" and cfg.get("observe_events"))),
+        "ha": (not ha or bool(cfg.get("ha") or cfg.get("ha_snapshot")))
+        and not any(x.startswith("invalid-ha-") for x in issues),
+        "mqtt": (
+            not st
+            or bool(cfg.get("mqtt") or (cfg["mode"] == "shadow" and cfg.get("observe_events")))
+        )
+        and not any(x.startswith("invalid-mqtt-") or x == "unsafe-shadow-mqtt" for x in issues),
         "input_cap": not typed
         or bool(cfg.get("input_cap") and not cfg["input_cap"].startswith("example123.")),
     }

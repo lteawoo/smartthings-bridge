@@ -162,11 +162,56 @@ export function Diagnostics({
               : t("상태 새로고침", "Refresh status")}
           </button>
         )}
+        {!doc.demo &&
+          (doc.stale ||
+            doc.updated_at == null ||
+            doc.connections.some(
+              (c) => c.status === "error" || c.status === "offline",
+            )) && (
+            <div className="report-help">
+              <b>
+                {doc.connections.some((c) => c.status === "error")
+                  ? t("상태 파일을 읽을 수 없습니다.", "Cannot read the report")
+                  : doc.updated_at == null
+                    ? t("첫 수신 대기 중", "Waiting for the first report")
+                    : doc.stale
+                      ? t("상태 갱신 중단", "Report overdue")
+                      : t("연결 점검 필요", "Check connections")}
+              </b>
+              <small>
+                {bridge
+                  ? t(
+                      "수신기가 실행 중인지, 관리 화면의 --report 경로가 수신기 상태 파일과 같은지 확인하세요.",
+                      "Check that the receiver is running and --report points to its status file.",
+                    )
+                  : t(
+                      "수집기와 관리 화면이 같은 --health 파일을 사용하는지 확인하세요.",
+                      "Check that the collector and dashboard use the same --health file.",
+                    )}
+              </small>
+              <details>
+                <summary>
+                  {t("오프라인 설정 점검", "Check settings offline")}
+                </summary>
+                <small>
+                  {t(
+                    "예시 경로를 실제 파일 경로로 바꿔 실행하세요.",
+                    "Replace the example paths with your file locations.",
+                  )}
+                </small>
+                <code>
+                  {bridge
+                    ? "capbridge -c local/config.json doctor"
+                    : "dawon2mqtt doctor -c local/config.json --health health.json"}
+                </code>
+              </details>
+            </div>
+          )}
         {doc.connections.map((c) => (
           <div key={c.id} className="detail">
             <div>
               {name(c.id)}
-              {c.status === "offline" && (
+              {(c.status === "offline" || c.status === "error") && (
                 <small>
                   {c.id === "hub"
                     ? t(

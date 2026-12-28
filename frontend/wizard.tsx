@@ -1,3 +1,4 @@
+import { recoverChoices } from "./recovery";
 import { BrokerForm } from "./broker";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -69,6 +70,7 @@ export function Wizard({ doc, en, name, close }: Props) {
   const demo = doc.demo || location.protocol === "file:";
   const [remove, detach] = useState<string[]>([]),
     [profile, selectProfile] = useState("");
+  const [recovered, report] = useState("");
   const [editing, editor] = useState(false);
   const rows = db?.devices ?? [];
   const baseline = rows.filter((d) => d.selected).length;
@@ -121,7 +123,23 @@ export function Wizard({ doc, en, name, close }: Props) {
       if (action === "apply" && db) remember(db);
       set(r);
       if (action === "load") {
-        choose([]);
+        const kept = r.enabled ? recoverChoices(rows, r.devices, choices) : [];
+        choose(kept);
+        report(
+          count
+            ? t(
+                "선택 유지 " +
+                  kept.length +
+                  "개 · 다시 선택할 항목 " +
+                  (count - kept.length) +
+                  "개",
+                kept.length +
+                  " kept · " +
+                  (count - kept.length) +
+                  " to recheck",
+              )
+            : "",
+        );
         find("");
         detach([]);
         selectProfile("");
@@ -291,6 +309,12 @@ export function Wizard({ doc, en, name, close }: Props) {
           )}
         </div>
       )}
+      {recovered && step === 0 && (
+        <div className="demo-note" role="status">
+          <RefreshCw />
+          {recovered}
+        </div>
+      )}
       {error && (
         <div role="alert" className="notice">
           {message}
@@ -313,25 +337,62 @@ export function Wizard({ doc, en, name, close }: Props) {
           </h3>
           <p>
             {t(
-              "설정을 바꾸려면 이 컴퓨터에서 설정 파일과 기기 목록을 지정해 관리 화면을 다시 실행하세요.",
-              "Restart the dashboard on this computer with your config and inventory files to enable setup.",
+              "관리 화면을 실행한 컴퓨터에서 다음 순서로 진행하세요. 경로는 예시입니다.",
+              "On the dashboard host, use the following steps. Adjust the example paths.",
             )}
           </p>
-          <code>
-            {bridge ? "capbridge" : "dawon2mqtt"} dashboard --setup-config
-            local/config.json --inventory local/inventory.json
-          </code>
-          <p>
-            {bridge
-              ? t(
-                  "처음이라면 capbridge init으로 설정 파일을 먼저 만드세요.",
-                  "For a new installation, run capbridge init first.",
-                )
-              : t(
-                  "처음 설정할 때는 기기 목록에 두 브로커의 연결 정보도 입력하세요.",
-                  "Omit --inventory to set up both brokers first.",
-                )}
-          </p>
+          <ol className="start-guide">
+            <li>
+              <b>
+                {bridge
+                  ? t("시험용 설정 만들기", "Create a test configuration")
+                  : t("두 브로커 설정하기", "Configure both brokers")}
+              </b>
+              <small>
+                {bridge
+                  ? t(
+                      "기존 설정이 있으면 건너뛰세요.",
+                      "Skip if already configured.",
+                    )
+                  : t(
+                      "기기 설정에서 연결을 추가하고 저장하세요.",
+                      "Add a connection in Device setup and save.",
+                    )}
+              </small>
+              <code>
+                {bridge
+                  ? "capbridge init local --instance demo --listen 127.0.0.1 --hub 127.0.0.1"
+                  : "dawon2mqtt dashboard --setup-config local/config.json"}
+              </code>
+            </li>
+            <li>
+              <b>{t("기기 목록 준비", "Prepare inventory")}</b>
+              <small>
+                {bridge
+                  ? t(
+                      "아래 명령은 예시 기기만 만듭니다.",
+                      "This creates sample devices only.",
+                    )
+                  : t(
+                      "별도 터미널에서 기기 브로커로 들어오는 메시지를 확인합니다.",
+                      "In another terminal, listen for reports on the device broker.",
+                    )}
+              </small>
+              <code>
+                {bridge
+                  ? "capbridge sample-inventory local/sample.json"
+                  : "dawon2mqtt discover -c local/config.json --output local/found.json --seconds 180"}
+              </code>
+            </li>
+            <li>
+              <b>{t("관리 화면 다시 시작", "Restart the dashboard")}</b>
+              <code>
+                {bridge
+                  ? "capbridge dashboard --setup-config local/config.json --inventory local/sample.json"
+                  : "dawon2mqtt dashboard --setup-config local/config.json --inventory local/found.json"}
+              </code>
+            </li>
+          </ol>
         </>
       )}
       {db?.enabled && (
@@ -467,24 +528,25 @@ export function Wizard({ doc, en, name, close }: Props) {
                   "These checks validate the configuration. Open Diagnostics to check live reports.",
                 )}
               </p>
-              {blocked && (
-                <div className="notice">
-                  {t(
-                    "파일 경로, 읽기 권한과 형식을 확인하세요.",
-                    "Check paths, read permissions and file formats.",
-                  )}
-                </div>
-              )}
+
               <div className="summary-line">
                 <b>{t("추가할 수 있는 기기", "Available devices")}</b>
                 <strong>{rows.filter((d) => !d.selected).length}</strong>
               </div>
               {!canAdd && baseline === 0 && (
                 <p>
-                  {t(
-                    "추가할 기기가 없습니다. 기기 목록을 갱신하고 다시 확인하세요.",
-                    "No new devices. Refresh the inventory and check again.",
-                  )}
+                  {t("기기 목록이 비어 있습니다.", "Inventory is empty.")}
+                  <small>
+                    {bridge
+                      ? t(
+                          "watch로 목록을 갱신하세요. SmartThings CLI 로그인이 필요합니다.",
+                          "Refresh with watch after signing in to the SmartThings CLI.",
+                        )
+                      : t(
+                          "브로커 설정을 저장한 뒤 discover로 기기를 찾으세요. 기기 목록을 지정해 관리 화면을 다시 여세요.",
+                          "Save the brokers, run discover, then reopen the dashboard with the inventory file.",
+                        )}
+                  </small>
                 </p>
               )}
             </>
@@ -524,7 +586,35 @@ export function Wizard({ doc, en, name, close }: Props) {
                 </small>
               )}
               {!visible.length && (
-                <p>{t("검색 결과가 없습니다.", "No matches.")}</p>
+                <div className="section-label">
+                  <p>{t("검색 결과가 없습니다.", "No matches.")}</p>
+                  <button className="quiet" onClick={() => find("")}>
+                    {t("검색 지우기", "Clear search")}
+                  </button>
+                </div>
+              )}
+              {count > 0 && (
+                <div className="summary-line" role="status">
+                  <b>
+                    {t("추가", "Add")} {choices.length}
+                  </b>
+                  <span>
+                    {t("해제", "Unlink")} {remove.length}
+                  </span>
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    onClick={() => {
+                      choose([]);
+                      detach([]);
+                      selectProfile("");
+                      report("");
+                    }}
+                  >
+                    <RotateCcw />
+                    {t("선택 초기화", "Reset")}
+                  </button>
+                </div>
               )}
               {visible.map((d) => {
                 const current = choices.find((c) => c.id === d.id);
@@ -578,7 +668,7 @@ export function Wizard({ doc, en, name, close }: Props) {
                         {d.fields.map((k) => (
                           <button
                             key={k}
-                            disabled={required(d, k)}
+                            disabled={busy || required(d, k)}
                             aria-pressed={current.fields.includes(k)}
                             onClick={() => toggle(d, k)}
                           >
@@ -712,11 +802,11 @@ export function Wizard({ doc, en, name, close }: Props) {
               </h3>
               <p>
                 {t(
-                  "마지막으로 저장한 변경 사항을 취소합니다. 기기 전원은 바뀌지 않습니다." +
+                  "마지막 저장을 취소합니다. 기기 전원은 바뀌지 않으며 MQTT 연결 정보와 인증 파일은 남습니다." +
                     (!bridge && !demo
                       ? " 처음 만든 설정 파일은 삭제될 수 있습니다."
                       : ""),
-                  "This undoes the last save. Device power will not change." +
+                  "This undoes the last save. Device power, MQTT profiles and credential files stay unchanged." +
                     (!bridge && !demo
                       ? " Undoing a first save may remove the new file."
                       : ""),
@@ -750,14 +840,14 @@ export function Wizard({ doc, en, name, close }: Props) {
           <div className="wizard-actions">
             {step === 0 || step === 3
               ? db.can_restore && (
-                  <button disabled={busy} onClick={() => go(4)}>
+                  <button disabled={busy || !!error} onClick={() => go(4)}>
                     <RotateCcw />
                     {t("되돌리기", "Restore")}
                   </button>
                 )
               : step !== 5 && (
                   <button
-                    disabled={busy}
+                    disabled={busy || !!error}
                     onClick={() =>
                       go(step === 4 || !rows.length ? 0 : step - 1)
                     }
