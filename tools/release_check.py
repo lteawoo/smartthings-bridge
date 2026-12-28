@@ -56,6 +56,20 @@ def main():
             )
             or (p.parts[0] == ".github" and p.suffix in {".yml", ".yaml", ".md"})
             or (p.parts[0] == "docs" and p.suffix == ".md")
+            or (
+                p.parent == PurePosixPath("frontend")
+                and (
+                    p.name
+                    in {
+                        "package.json",
+                        "tsconfig.json",
+                        "pnpm-lock.yaml",
+                        "SHADCN-LICENSE.md",
+                        "index.html",
+                    }
+                    or p.suffix in {".css", ".ts", ".tsx"}
+                )
+            )
         ):
             problems.append(name)
             continue

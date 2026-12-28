@@ -39,3 +39,6 @@ bridge-review.json
 *.tar*
 !.release-please-manifest.json
 !release-please-config.json
+node_modules/
+!/frontend/package.json
+!/frontend/tsconfig.json

@@ -1,0 +1,184 @@
+"""Read-only status projection on its own loopback server, separate from Edge."""
+
+import json
+import math
+import re
+import time
+
+from aiohttp import web
+
+from .model import TRAITS
+
+_LINKS = {"hub": "hub_online", "ha": "ha_online", "mqtt": "mqtt"}
+_FIELDS = {"current", "waiting", "offline", "stale"}
+
+
+def _timestamp(value):
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ValueError("invalid timestamp")
+    return value
+
+
+def _empty(state):
+    return {
+        "schema": 1,
+        "product": "bridge",
+        "demo": False,
+        "updated_at": None,
+        "stale": True,
+        "connections": [{"id": k, "status": state} for k in _LINKS],
+        "devices": [],
+    }
+
+
+def _project(doc, now):
+    at = _timestamp(doc["updated_at"])
+    result = _empty("waiting")
+    stale = not -5 <= now - at < 30
+    result.update(updated_at=at, stale=stale)
+    enabled = doc["integration_enabled"]
+    for link in result["connections"]:
+        key = link["id"]
+        active = enabled[key]
+        online = doc[_LINKS[key]]
+        if type(active) is not bool or type(online) is not bool:
+            raise ValueError("invalid connection status")
+        link["status"] = (
+            "disabled"
+            if not active
+            else "stale"
+            if stale
+            else "current"
+            if online
+            else "offline"
+        )
+
+    ids = set()
+    for item in doc["items"]:
+        uid, name = item["public_id"], item["name"]
+        if not re.fullmatch("[0-9a-f]{24}", uid) or uid in ids:
+            raise ValueError("invalid public id")
+        ids.add(uid)
+        if not isinstance(name, str) or not 1 <= len(name) <= 64:
+            raise ValueError("invalid name")
+        fields = []
+        for key, row in item["traits"].items():
+            state = row["status"]
+            stamp = _timestamp(row["at"]) if row["at"] is not None else None
+            if state not in _FIELDS or (state == "current" and stamp is None):
+                raise ValueError("invalid field")
+            if not enabled[{"st": "hub", "ha": "ha"}[item["origin"]]]:
+                state = "disabled"
+            elif stale or (state == "current" and now >= _timestamp(row["valid_until"])):
+                state = "stale"
+            fields.append(
+                {
+                    "id": key,
+                    "status": state,
+                    "at": stamp,
+                    "unit": TRAITS[key].unit or None,
+                    "value": None,
+                }
+            )
+        result["devices"].append({"id": uid, "name": name, "model": None, "fields": fields})
+    return result
+
+
+def _demo(now):
+    result = _empty("current")
+    result.update(demo=True, updated_at=now, stale=False)
+    for uid, name, readings in (
+        (
+            "meter",
+            "Desk outlet",
+            [("switch", "on", 12), ("power", 0, 12), ("energy", 2.312, 30)],
+        ),
+        ("climate", "Climate sensor", [("temperature", 22.5, 30), ("humidity", None, 930)]),
+        ("lamp", "Reading lamp", [("switch", "off", 45), ("level", None, None)]),
+    ):
+        fields = []
+        for key, value, age in readings:
+            fields.append(
+                {
+                    "id": key,
+                    "unit": TRAITS[key].unit or None,
+                    "value": value,
+                    "status": "waiting"
+                    if age is None
+                    else "stale"
+                    if value is None
+                    else "current",
+                    "at": now - age if age is not None else None,
+                }
+            )
+        result["devices"].append({"id": uid, "name": name, "model": None, "fields": fields})
+    return result
+
+
+def snapshot(report, now):
+    if report is None:
+        return _demo(now)
+    try:
+        return _project(json.loads(report.read_text(encoding="utf-8")), now)
+    except FileNotFoundError:
+        return _empty("waiting")
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return _empty("error")
+
+
+def application(report, ui_dir=None):
+    # The administrator selects one trusted static bundle. No file path comes from HTTP.
+    index = None
+    if ui_dir is not None:
+        path = ui_dir.resolve(strict=True) / "index.html"
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("expected a regular index.html")
+        index = path.read_bytes()
+
+    @web.middleware
+    async def guard(request, handler):
+        port = request.transport.get_extra_info("sockname")[1]
+        expected = f"127.0.0.1:{port}"
+        if (
+            request.headers.getall("Host", []) != [expected]
+            or request.headers.get("Origin", "http://" + expected) != "http://" + expected
+            or request.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin")
+        ):
+            raise web.HTTPForbidden()
+        response = await handler(request)
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": (
+                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                    "connect-src 'self'; img-src data:; font-src data:; frame-ancestors 'none'; "
+                    "base-uri 'none'; form-action 'none'"
+                ),
+            }
+        )
+        return response
+
+    async def status(request):
+        return web.json_response(snapshot(report, time.time()))
+
+    async def home(request):
+        return web.Response(body=index, content_type="text/html", charset="utf-8")
+
+    app = web.Application(middlewares=[guard])
+    app.router.add_get("/api/v1/status", status, allow_head=False)
+    if index is not None:
+        app.router.add_get("/", home, allow_head=False)
+    return app
+
+
+def run(report, ui_dir, port):
+    web.run_app(application(report, ui_dir), host="127.0.0.1", port=port, access_log=None)
