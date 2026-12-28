@@ -1,3 +1,5 @@
+import { Wizard } from "./wizard";
+import { Settings2 } from "lucide-react";
 import { Diagnostics } from "./diagnostics";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -98,6 +100,7 @@ const labels: Record<string, string[]> = {
 };
 const titles = { bridge: "SmartThings Bridge", dawon: "Dawon2MQTT" };
 function App() {
+  const [wizard, setWizard] = useState(false);
   const [compact, setCompact] = useState(false),
     [sort, sortBy] = useState(false),
     [product, setProduct] = useState<Product>(
@@ -264,7 +267,12 @@ function App() {
               ? Lightbulb
               : PlugZap;
   }
-  function inspect(e: React.MouseEvent<HTMLButtonElement>, device = "") {
+  function inspect(
+    e: React.MouseEvent<HTMLButtonElement>,
+    device = "",
+    setup = false,
+  ) {
+    setWizard(setup);
     origin.current = e.currentTarget;
     open(device);
     history.pushState({ panel: true }, "");
@@ -355,9 +363,19 @@ function App() {
           </span>
           <b>{titles[doc.product]}</b>
           <span className="tag">
-            {doc.demo ? ko("데모", "Demo") : ko("읽기 전용", "Read only")}
+            {doc.demo ? ko("데모", "Demo") : ko("로컬", "Local")}
           </span>
           <div className="flex ml-auto">
+            <Button
+              variant="ghost"
+              className="launch"
+              aria-label={ko("기기 설정", "Device setup")}
+              title={ko("기기 설정", "Device setup")}
+              onClick={(e) => inspect(e, "", true)}
+            >
+              <Settings2 />
+              <span>{ko("기기 설정", "Device setup")}</span>
+            </Button>
             <Button
               className="diagnostics"
               variant="ghost"
@@ -429,6 +447,9 @@ function App() {
           )}
           <span>
             <Activity size={16} />
+            {doc.demo && (
+              <span className="compact-demo">{ko("데모 · ", "Demo · ")}</span>
+            )}
             {ko("마지막 갱신", "Updated")}
             {" · "}
             {doc.updated_at
@@ -582,6 +603,14 @@ function App() {
                           "조건에 맞는 기기가 없습니다.",
                           "No matching devices.",
                         )}
+                  {!all && (
+                    <Button
+                      className="launch"
+                      onClick={(e) => inspect(e, "", true)}
+                    >
+                      {ko("기기 설정 열기", "Open device setup")}
+                    </Button>
+                  )}
                   {(!!filter || !!search) && (
                     <Button variant="outline" onClick={reset}>
                       {ko("필터 지우기", "Clear filters")}
@@ -595,7 +624,7 @@ function App() {
         <footer>
           {ko("연결", "Connections")} {connected} /{" "}
           {connections.filter((c) => c.status !== "disabled").length} ·{" "}
-          {ko("읽기 전용", "Read only")}
+          {ko("상태 조회", "Monitoring")}
         </footer>
       </main>
       <Dialog.Root
@@ -609,7 +638,7 @@ function App() {
           <Dialog.Overlay className="overlay" />
           <Dialog.Content
             data-dark={dark}
-            className="sheet"
+            className={wizard ? "sheet guided" : "sheet"}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
               if (origin.current?.isConnected) origin.current.focus();
@@ -620,11 +649,15 @@ function App() {
             }}
           >
             <Dialog.Title>
-              {chosen?.name ?? ko("연결 진단", "Diagnostics")}
+              {wizard
+                ? ko("기기 설정", "Device setup")
+                : (chosen?.name ?? ko("연결 진단", "Diagnostics"))}
             </Dialog.Title>
             <Dialog.Description>
               {chosen?.model?.replace("_", "-") ?? titles[doc.product]} ·{" "}
-              {ko("읽기 전용", "Read only")}
+              {wizard
+                ? ko("로컬 설정", "Local settings")
+                : ko("읽기 전용", "Read only")}
             </Dialog.Description>
             <Dialog.Close asChild>
               <Button
@@ -636,7 +669,17 @@ function App() {
                 <X />
               </Button>
             </Dialog.Close>
-            {id && !chosen ? (
+            {wizard ? (
+              <Wizard
+                doc={doc}
+                en={en}
+                name={name}
+                close={() => {
+                  show(false);
+                  if (history.state?.panel) history.back();
+                }}
+              />
+            ) : id && !chosen ? (
               <small>
                 {ko("기기 목록이 바뀌었습니다.", "Device no longer available.")}
               </small>

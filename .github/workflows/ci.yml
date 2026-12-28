@@ -41,14 +41,10 @@ jobs:
           persist-credentials: false
       - run: docker compose config -q
       - run: docker build -t smoke .
-      - name: Verify packaged dashboard offline
+      - name: Start the installed wheel and verify the dashboard offline
         run: |
-          docker run --rm --network none --read-only --cap-drop ALL --entrypoint python smoke -c '
-          from importlib.resources import files
-          page = files("capbridge").joinpath("web/dist/index.html").read_text(encoding="utf-8")
-          assert "/api/v1/status" in page and "<script" in page
-          assert "<script src=" not in page
-          '
+          docker run --rm -i --network none --read-only --cap-drop ALL \
+            --entrypoint python smoke -I - < tools/smoke_dashboard.py
       - run: docker run --rm --network none --read-only --cap-drop ALL -v "$PWD/examples:/samples:ro" smoke -c /samples/demo.json check
 
   release:

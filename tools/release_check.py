@@ -43,6 +43,7 @@ def main():
             "CONTRIBUTING.md",
             "CODE_OF_CONDUCT.md",
             "LICENSE",
+            "MANIFEST.in",
             "NOTICE",
             ".editorconfig",
             ".gitattributes",

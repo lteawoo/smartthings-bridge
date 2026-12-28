@@ -1,4 +1,4 @@
-"""Read-only status projection on its own loopback server, separate from Edge."""
+"""Local status and optional setup, separate from the Edge receiver."""
 
 import json
 import math
@@ -8,6 +8,7 @@ from importlib.resources import files
 
 from aiohttp import web
 
+from .guided import register_routes
 from .model import TRAITS
 
 _LINKS = {"hub": "hub_online", "ha": "ha_online", "mqtt": "mqtt"}
@@ -177,7 +178,9 @@ def snapshot(report, now):
         return _empty("error")
 
 
-def application(report, ui_dir=None):
+def application(report, ui_dir=None, setup=None):
+    if setup and report is None:
+        report = setup.path.parent / "health.json"
     # The administrator selects one trusted static bundle. No file path comes from HTTP.
     index = None
     if ui_dir is not None:
@@ -221,11 +224,14 @@ def application(report, ui_dir=None):
         return web.Response(body=index, content_type="text/html", charset="utf-8")
 
     app = web.Application(middlewares=[guard])
+    register_routes(app, setup)
     app.router.add_get("/api/v1/status", status, allow_head=False)
     if index is not None:
         app.router.add_get("/", home, allow_head=False)
     return app
 
 
-def run(report, ui_dir, port):
-    web.run_app(application(report, ui_dir), host="127.0.0.1", port=port, access_log=None)
+def run(report, ui_dir, port, setup=None):
+    web.run_app(
+        application(report, ui_dir, setup), host="127.0.0.1", port=port, access_log=None
+    )

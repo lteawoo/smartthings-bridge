@@ -36,6 +36,8 @@ bridge-review.json
 *.csr
 *.secrets
 *.bak
+*.setup-backup
+*.setup-lock
 *.tar*
 !.release-please-manifest.json
 !release-please-config.json

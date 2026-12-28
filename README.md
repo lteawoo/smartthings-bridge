@@ -10,7 +10,8 @@ temperature sensor in SmartThings.
 Start with the [dashboard demo](docs/en/quickstart.md#open-the-dashboard).
 It runs locally without a hub or account. For an existing installation,
 use the dashboard to check connection health and see when each device last reported.
-The dashboard is read-only. The receiver runs independently.
+The dashboard is read-only by default. To add devices to a local configuration,
+try [guided setup](docs/en/quickstart.md#guided-setup). The receiver runs independently.
 
 This independent preview is not affiliated with Samsung, SmartThings or Home Assistant.
 

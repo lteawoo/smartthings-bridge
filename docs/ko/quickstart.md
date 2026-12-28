@@ -39,6 +39,24 @@ capbridge dashboard --demo --ui-dir frontend/dist
 
 실제 보고서는 각 항목의 상태와 단위, 마지막 관측 시각을 제공합니다. 측정값은 표시하지 않으므로 `value`가 null이어도 0으로 해석하지 마세요. 항목별 유효 시간은 서로 다릅니다. 수신기가 30초 이상 보고서를 갱신하지 않으면 사용 중인 연결과 항목 모두 갱신이 늦어진 것으로 표시합니다. 사용하지 않는 연동은 그대로 구분합니다. 파일이 없으면 대기, 형식이 맞지 않으면 오류로 표시합니다. 이때 API는 HTTP 200과 함께 빈 기기 목록과 `stale: true`를 반환합니다.
 
+## 기기 추가하기
+
+데모 서버를 종료하고 새 폴더에서 예제 설정을 만들어 보세요. 관리 화면이 포함된 패키지를 설치했다면 마지막 명령에서 `--ui-dir frontend/dist`를 빼세요.
+
+```sh
+capbridge init setup-lab --instance demo --listen 127.0.0.1 --hub 127.0.0.1
+capbridge sample-inventory setup-lab/inventory.json
+capbridge dashboard --setup-config setup-lab/config.json --inventory setup-lab/inventory.json --ui-dir frontend/dist
+```
+
+[관리 화면](http://127.0.0.1:8765)에서 ‘Study sensor’를 고르고 습도만 선택하세요. 변경 내용을 검토한 뒤 10분 안에 저장하면 `setup-lab/config.json`의 `devices`에 센서가 추가됩니다. 복원을 누르면 저장 전 파일로 돌아갑니다. 마지막 저장 이후 파일이 바뀌지 않았을 때 한 번만 복원할 수 있습니다. 기존 기기 설정은 잠겨 있고 새로 추가한 기기는 상태만 조회할 수 있습니다.
+
+설정 검사에서는 로컬 설정과 TLS 파일을 확인합니다. 예제에는 플랫폼 연결 정보가 없어 경고가 표시됩니다. 실제 연결 상태를 보여 주는 수신기 보고서도 아직 없습니다.
+
+실제로 사용할 때는 설정 파일을 비공개 폴더에 복사하고 기기 목록을 JSON 파일로 준비하세요. Home Assistant 엔티티 목록(`data.entities`)이나 SmartThings 기기 목록(배열 또는 `items`)을 사용할 수 있습니다. 둘 다 필요하면 예제처럼 `ha`와 `st`에 각각 배열을 넣으세요. 한 기기에 같은 항목을 측정하는 엔티티가 여러 개라면 복사본에 사용할 엔티티만 남기세요. `--inventory`를 생략해도 기존 기기 확인과 마지막 저장 복원은 가능합니다.
+
+저장하면 로컬 설정 파일만 바뀝니다. [설치 안내](../../README.md#prepare-an-installation)에 따라 `doctor`로 설정을 확인하고 필요한 Edge 프로필과 규칙을 갱신한 뒤 수신기를 다시 시작하세요. [설정 파일과 백업](../../SECURITY.md#optional-local-setup)은 공개하지 마세요.
+
 ## 예제 Edge 패키지 만들기
 
 기존 `local` 폴더가 없는 작업 경로에서 실행합니다. 두 주소 모두 현재 컴퓨터를 가리킵니다.
