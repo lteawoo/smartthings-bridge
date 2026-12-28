@@ -2,14 +2,17 @@
 
 [한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Architecture](docs/architecture/README.md) · [Security](SECURITY.md)
 
-Share selected SmartThings and Home Assistant devices through a local receiver.
-Start with an offline configuration check, then evaluate one direction at a time
-with the bridge in shadow mode. This is an independent development preview.
-SmartThings, Samsung and Home Assistant do not sponsor or endorse this project.
+SmartThings Bridge connects selected devices in SmartThings and Home Assistant.
+Choose which platform owns each device and which readings to share. For example,
+you can monitor a SmartThings plug in Home Assistant and show a Home Assistant
+temperature sensor in SmartThings.
 
-A device has one source, an installation-local alias, and a set of traits.
-The core validates values, timestamps and command permissions. Platform bindings live in
-[adapters](capbridge/adapters). No dashboard or household policy is required.
+Start with the [dashboard demo](docs/en/quickstart.md#open-the-dashboard).
+It runs locally without a hub or account. For an existing installation,
+use the dashboard to check connection health and see when each device last reported.
+The dashboard is read-only. The receiver runs independently.
+
+This independent preview is not affiliated with Samsung, SmartThings or Home Assistant.
 
 | Origin | State path | Prerequisites |
 |---|---|---|
@@ -21,7 +24,7 @@ hue, saturation, shade, position, button, contact and motion. The [model](capbri
 defines units and bounds. Capability matching cannot guarantee a manufacturer's event
 delivery, local execution or control support. Some rules require cloud access.
 
-## Try offline
+## Try it offline
 
 Use Python 3.11+ in an empty virtual environment in this checkout.
 The distribution is named `smartthings-bridge`. The Python module and executable
@@ -36,7 +39,7 @@ capbridge -c examples/demo.json package local/root.crt local/demo-edge
 ```
 
 This creates a shadow configuration, local TLS material and an offline example.
-With the SmartThings CLI installed, validate the package locally:
+If you have the SmartThings CLI, run this local build check.
 
 ```sh
 smartthings edge:drivers:package local/demo-edge --build-only local/demo.zip
@@ -98,8 +101,15 @@ Compose uses Linux host networking. Review bindings and firewall first. Set data
 /data in the container configuration. Pre-create writable local and report directories
 for the container UID/GID, and adjust credential paths to mounted locations.
 Run `docker compose config -q` and `docker compose build` before starting.
-The image does not bundle the SmartThings CLI or external poll helpers.
-Use the host CLI for provisioning. Health only measures a recent heartbeat.
+The image includes the dashboard. Compose starts the receiver only.
+To preview the dashboard on a Linux Docker host, run
+`docker compose run --rm --no-deps bridge dashboard --demo`.
+Open [the dashboard](http://127.0.0.1:8765/) on that host.
+To view receiver status with a separate local process, follow the
+[report guide](docs/en/quickstart.md#check-a-running-bridge).
+The image omits the SmartThings CLI and external poll helpers.
+Use the host CLI for provisioning. Container health checks confirm only
+that the receiver recently wrote a report.
 
 Use `capbridge -c local/config.json backup backup` and
 `capbridge -c backup/config.json restore restored` with fresh destinations.
@@ -161,5 +171,6 @@ Verify mirroring in an isolated installation before enabling it in production.
 ## License
 
 This project is distributed under the [Apache License 2.0](LICENSE).
+The dashboard includes components adapted from [shadcn/ui](frontend/SHADCN-LICENSE.md).
 The SmartThings CLI, hub runtime and Home Assistant are separate prerequisites
 for their respective integration paths. See the [dependency boundaries](docs/architecture/README.md).

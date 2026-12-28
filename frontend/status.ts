@@ -1,0 +1,193 @@
+export type Status =
+  "current" | "stale" | "offline" | "disabled" | "error" | "waiting";
+export type Field = {
+  id: string;
+  status: Status;
+  unit: string | null;
+  value: string | number | null;
+  at: number | null;
+  writable?: boolean;
+};
+export type Device = {
+  id: string;
+  name: string;
+  model: string | null;
+  fields: Field[];
+  origin?: string;
+  protected?: boolean;
+  firmware?: string | null;
+  ttl?: number;
+  model_conflict?: boolean;
+  meter?: Partial<
+    Record<
+      | "estimated_kwh"
+      | "covered_s"
+      | "skipped_s"
+      | "max_s"
+      | "p95_s"
+      | "samples",
+      number | null
+    >
+  >;
+};
+export type Product = "bridge" | "dawon";
+export type Snapshot = {
+  schema: 1;
+  mode?: "shadow" | "active" | null;
+  counts?: Record<string, number | null>;
+  product: Product;
+  demo: boolean;
+  updated_at: number | null;
+  stale: boolean;
+  connections: { id: string; status: Status }[];
+  devices: Device[];
+};
+export const states: Status[] = [
+  "error",
+  "offline",
+  "stale",
+  "waiting",
+  "current",
+  "disabled",
+];
+export function state(d: Device): Status {
+  return states.find((s) => d.fields.some((f) => f.status === s)) ?? "waiting";
+}
+const names = [
+  ["작업실 콘센트", "Studio plug"],
+  ["거실 조명", "Living room light"],
+  ["침실 블라인드", "Bedroom blind"],
+  ["서재 온습도계", "Study sensor"],
+  ["주방 콘센트", "Kitchen plug"],
+  ["현관 센서", "Door sensor"],
+  ["테이블 조명", "Table light"],
+  ["발코니 센서", "Balcony sensor"],
+];
+const sockets = [
+  ["작업실 PC", "Studio PC"],
+  ["거실 스탠드", "Floor lamp"],
+  ["3D 프린터", "3D printer"],
+  ["공기청정기", "Air purifier"],
+  ["커피 머신", "Coffee maker"],
+  ["로봇청소기", "Vacuum dock"],
+  ["책상 조명", "Desk lamp"],
+  ["서재 모니터", "Study monitor"],
+];
+export function sample(product: Product, en: boolean): Snapshot {
+  const b = product === "bridge",
+    now = Date.UTC(2026, 0, 1, 5, 32, 10) / 1000;
+  const devices = (b ? names : sockets).map((n, i) => {
+    const age = [4, 12, 973, 22, 8, 31, 9, 14][i];
+    const measure = (
+      id: string,
+      value: string | number,
+      unit: string | null = null,
+      status: Status = "current",
+    ): Field => ({
+      id,
+      value: status === "current" ? value : null,
+      unit,
+      status,
+      at: now - (i === 2 && status === "current" ? 14 : age),
+    });
+    const field = measure(
+      "power",
+      [142.8, 12.4, 0, 19.1, 0, 36, 7.5, 42.6][i],
+      "W",
+      i === 2 ? "stale" : "current",
+    );
+    const types = [
+      [measure("switch", "on"), field],
+      [measure("level", 75, "%"), measure("switch", "on")],
+      [measure("position", 35, "%", "stale"), measure("shade", "open")],
+      [measure("temperature", 22.6, "°C"), measure("humidity", 47, "%")],
+      [field, measure("switch", "off")],
+      [measure("contact", "closed"), measure("battery", 91, "%")],
+      [measure("level", 35, "%"), measure("switch", "on")],
+      [measure("temperature", 17.5, "°C"), measure("humidity", 51, "%")],
+    ];
+    return {
+      id: "fixture-" + i,
+      name: n[+en],
+      ...(b
+        ? { origin: i === 5 ? "ha" : "st", protected: i === 0 }
+        : {
+            firmware: i % 2 ? "1.01.24" : "2.01.58",
+            ttl: 600,
+            meter: {
+              samples: 82,
+              max_s: i === 2 ? 973 : 48,
+              p95_s: 34,
+              covered_s: 2360,
+              skipped_s: i === 2 ? 973 : 0,
+              estimated_kwh: [
+                0.091,
+                0.008,
+                null,
+                0.012,
+                0,
+                0.024,
+                0.005,
+                0.027,
+              ][i],
+            },
+          }),
+      model: b ? null : i % 2 ? "B540-W" : "B530-W",
+      fields: b
+        ? types[i]
+        : [
+            field,
+            measure("relay", i === 4 ? "OFF" : "ON"),
+            measure("voltage", 220 + (i % 3), "V"),
+          ],
+    };
+  });
+  return {
+    schema: 1,
+    product,
+    mode: b ? "shadow" : null,
+    counts: b
+      ? { counter_drops: 0, check_errors: 0, denied: 0 }
+      : {
+          accepted: 836,
+          ignored: 3,
+          malformed: 0,
+          old: 1,
+          output_error: 0,
+          model_conflict: 0,
+          unclassified_energy: 12,
+        },
+    demo: true,
+    updated_at: now,
+    stale: false,
+    connections: (b ? ["hub", "mqtt", "ha"] : ["source", "destination"]).map(
+      (id) => ({ id, status: "current" }),
+    ),
+    devices,
+  };
+}
+export async function loadStatus({
+  signal,
+}: {
+  signal: AbortSignal;
+}): Promise<Snapshot> {
+  const response = await fetch("/api/v1/status", {
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+  });
+  if (!response.ok) throw Error("status");
+  const v = await response.json();
+  if (
+    v.schema !== 1 ||
+    !["dawon", "bridge"].includes(v.product) ||
+    !Array.isArray(v.devices) ||
+    !Array.isArray(v.connections) ||
+    v.devices.some(
+      (d: Device) =>
+        !Array.isArray(d.fields) ||
+        d.fields.some((f) => !states.includes(f.status)),
+    )
+  )
+    throw Error("schema");
+  return v;
+}

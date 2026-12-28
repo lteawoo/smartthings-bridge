@@ -22,6 +22,12 @@ def main():
         commands.add_parser(name).add_argument("input")
     commands.add_parser("observation")
     commands.add_parser("probe")
+    dashboard = commands.add_parser("dashboard")
+    source = dashboard.add_mutually_exclusive_group(required=True)
+    source.add_argument("--demo", action="store_true")
+    source.add_argument("--report", type=Path)
+    dashboard.add_argument("--ui-dir", type=Path)
+    dashboard.add_argument("--port", type=int, default=8765)
     init = commands.add_parser("init")
     init.add_argument("directory")
     init.add_argument("--instance", required=True)
@@ -52,6 +58,13 @@ def main():
     for flag in ("apply", "control", "prune", "remove"):
         provision.add_argument("--" + flag, action="store_true")
     opts = p.parse_args()
+    if opts.verb == "dashboard":
+        from .dashboard import run
+
+        if not 1 <= opts.port <= 65535:
+            p.error("choose a valid dashboard port")
+        run(opts.report, opts.ui_dir, opts.port)
+        return
     if opts.verb in ("backup", "restore"):
         from .recovery import copy_install
 

@@ -15,6 +15,45 @@ python -m unittest discover -s tests -q
 Expect `devices 5 discovery 3`. The meter contributes three MQTT entities.
 The four remaining devices supply Home Assistant traits for Edge mirrors.
 
+## Open the dashboard
+
+The dashboard shows when each device last reported and which connections need attention.
+The demo includes a plug drawing 0 W, a delayed humidity reading and a light that has yet to report its brightness.
+
+If you installed a wheel with the dashboard bundled, run `capbridge dashboard --demo`.
+For a fresh source checkout, build the dashboard first with Node 24 and pnpm 11.
+
+```sh
+cd frontend
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm build
+cd ..
+capbridge dashboard --demo --ui-dir frontend/dist
+```
+
+Open [SmartThings Bridge](http://127.0.0.1:8765/) on the same computer. Stop the demo with Ctrl+C.
+To include the dashboard in a wheel, run `python -m pip wheel --no-deps -w dist .` after the UI build.
+Without the built UI, a clean installation still supports the CLI and the [status API](http://127.0.0.1:8765/api/v1/status).
+
+## Check a running bridge
+
+Replace `--demo` with `--report report/bridge.json`. Use the path to the receiver's
+`bridge.json` under `CAPBRIDGE_REPORT_DIR`, or its private `health.json`.
+Grant read access only to that file. No hub credentials are needed. The dashboard has its own server
+and never handles hub traffic on `/edge`. The local server has no login and displays device names.
+Use a trusted computer and do not forward the port. Set `--port` to choose a different local port.
+Only use `--ui-dir` with a trusted build. It replaces the bundled page with the selected `index.html`.
+
+The [read-only API](http://127.0.0.1:8765/api/v1/status) reports the operating mode, source platform,
+counter drops, failed checks and rejected requests. A field's `writable` flag describes bridge permissions.
+The dashboard cannot send commands. Live fields provide the unit, report time in Unix seconds and status.
+Their `value` is null. A missing value does not mean zero.
+
+Each field can expire independently. After 30 seconds without a receiver update, the dashboard marks
+all enabled connections and fields as stale. An unconfigured connection stays disabled. If the file
+is missing or invalid, the API returns HTTP 200 with an empty device list and `stale: true`.
+The connection status indicates whether the dashboard is waiting for a report or failed to read it.
+
 ## Generate an example Edge package
 
 Use a fresh checkout where `local` does not exist. Both addresses refer to this host.

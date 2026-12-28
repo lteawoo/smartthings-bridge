@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from .model import TRAITS
+from .model import TRAITS, TTL
 
 
 def revision(cfg):
@@ -16,6 +16,11 @@ def diagnostics(b):
     status = b.report()
     status["updated_at"] = now
     status["hub_online"] = bool(b.last_edge and 0 <= now - b.last_edge < 20)
+    status["integration_enabled"] = {
+        "hub": True,
+        "ha": bool(b.cfg.get("ha") or b.cfg.get("ha_snapshot")),
+        "mqtt": bool(b.cfg.get("mqtt")),
+    }
     status["counter_drops"] = b.counter_drops
     status["discovery"] = getattr(b, "discovery_summary", {})
     status["items"] = []
@@ -36,7 +41,11 @@ def diagnostics(b):
                 if not a["fresh"]
                 else "current",
                 "at": a["at"] if a else None,
+                "valid_until": a["checked"] + d.get("ttl", {}).get(k, TTL[TRAITS[k].kind])
+                if a
+                else None,
                 "source": a["stamp"] if a else None,
+                "write_until": a["checked"] + 300 if a else None,
                 "writable": bool(
                     online
                     and status["mode"] == "active"
@@ -50,6 +59,9 @@ def diagnostics(b):
             status["freshness"][traits[k]["status"]] += 1
         status["items"].append(
             {
+                "public_id": hashlib.sha256(f"{b.cfg['instance']}/{i}".encode()).hexdigest()[
+                    :24
+                ],
                 "name": d["name"],
                 "origin": d["origin"],
                 "protected": bool(d.get("protected")),

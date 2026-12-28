@@ -6,6 +6,7 @@
 - The broker is trusted. Restrict topic access with separate credentials and ACLs. Do not expose the listener or the broker to the Internet.
 - Shadow mode may send telemetry to an isolated broker. Use synthetic data for tests. Do not run integration scripts against a live instance.
 - Keep safety interlocks and shutdown policies outside the bridge. Check physical device state independently.
+- The dashboard listens on loopback and has no login. Keep it off public networks, avoid port forwarding, and only load trusted UI builds. Give its process read access to the report without exposing the entire installation directory.
 
 ## Reporting
 
