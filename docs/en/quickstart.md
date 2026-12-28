@@ -68,7 +68,7 @@ capbridge dashboard --setup-config setup-lab/config.json --inventory setup-lab/i
 Open **Device setup** on [the dashboard](http://127.0.0.1:8765/). Select `Study sensor` and deselect temperature to share humidity only.
 Review the selection and save within ten minutes. Check the new entry under `devices`
 in `setup-lab/config.json`. Restore to return to the original file. Only the latest save
-can be undone, and only while the saved file is unchanged. Existing mappings stay locked.
+can be undone, and only while the saved file is unchanged. Unchecking an existing mapping schedules it for review.
 New devices have no control permissions.
 
 The checks cover local settings and TLS files. Missing platform settings are expected
@@ -99,3 +99,23 @@ These commands do not enroll a hub, apply rules or start a network service.
 To evaluate a real installation, read the [security notes](../../SECURITY.md)
 and [installation guide](../../README.md#prepare-an-installation). Generate fresh
 credentials and keep the local demo separate.
+
+## Connections and unlinking
+
+The dashboard is read-only by default. Use a private directory and start with `--setup-config`. In **Device setup → New MQTT connection**, enter a name, host, port and optional account. Remote brokers require a PEM CA certificate. Demo mode never accepts credentials.
+
+**Add connection** immediately creates the server-side profile and credential files without contacting a broker. Select a profile and devices, review the projected entity count, then save. Restart the service to load the file. **Recheck** rereads files. **Recent status changes** shows up to 60 observations from the current tab, cleared on reload.
+
+Uncheck a registered device to review unlinking. This does not switch power. Stop the old collector before cleanup and review removals before another save replaces the backup. Change brokers separately from unlinking. Restore only rolls back the last configuration file. Profiles, external rules and deleted HA entries have separate lifecycles.
+
+Sign in to the SmartThings CLI and set `location` in the configuration. Shadow mode requires an isolated loopback broker on a port other than 1883.
+
+```sh
+capbridge -c local/config.json watch local/st.json --interval 300
+```
+
+Start the dashboard in another terminal with `--inventory local/st.json`. Omit the interval for a single refresh. Use a dedicated output file. Missing devices are flagged without unlinking them.
+
+After pairing the Edge input, add `--driver DRIVER_ID --journal local/rules.json` to watch to compare rules. After review, add `--apply` to create missing input rules. Changed rules require review. Preview `rules DRIVER_ID local/rules.json` with the same journal before using `--apply --prune` for obsolete managed rules.
+
+`capbridge -c local/config.json cleanup` counts HA Discovery entries present only in the previous configuration. Add `--apply` to clear those retained entries.

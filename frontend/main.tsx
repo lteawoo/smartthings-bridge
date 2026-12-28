@@ -1,3 +1,4 @@
+import { changes, type Entry } from "./events";
 import {
   kindLabel,
   modelLabel,
@@ -60,6 +61,7 @@ import {
   exampleName,
   state,
   loadStatus,
+  type Snapshot,
   type Status,
   type Product,
   type Field,
@@ -133,9 +135,29 @@ function App() {
     enabled: !preview,
     refetchInterval: 5000,
     refetchOnWindowFocus: "always",
-    retry: false,
+    retry: 2,
+    retryDelay: 1000,
   });
   const doc = preview ? sample(product, en) : api.data;
+  const [historyRows, record] = useState<Entry[]>([]);
+  const prior = useRef<Snapshot | undefined>(undefined);
+  useEffect(() => {
+    if (!doc) return;
+    const last = prior.current;
+    const entries = changes(
+      doc,
+      last,
+      doc.demo && doc.updated_at ? doc.updated_at * 1000 : Date.now(),
+    );
+    prior.current = doc;
+    if (entries.length || last?.product !== doc.product)
+      record((rows) =>
+        [...entries, ...(last?.product === doc.product ? rows : [])].slice(
+          0,
+          60,
+        ),
+      );
+  }, [doc]);
   const ko = (a: string, b: string) => (en ? b : a);
   const name = (key: string): string => {
     const [channel, field] = key.split(":");
@@ -713,6 +735,15 @@ function App() {
               <Diagnostics
                 key={id}
                 doc={doc}
+                events={historyRows}
+                retry={
+                  preview || doc.demo
+                    ? undefined
+                    : () => {
+                        void api.refetch();
+                      }
+                }
+                refreshing={api.isFetching}
                 device={chosen}
                 ko={ko}
                 name={name}

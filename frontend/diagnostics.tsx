@@ -1,3 +1,5 @@
+import type { Entry } from "./events";
+import { History, RefreshCw } from "lucide-react";
 import { fieldKey } from "./capabilities";
 import { safeReport } from "./setup";
 import { Download, ListChecks } from "lucide-react";
@@ -29,6 +31,9 @@ const counters: Record<string, [string, string]> = {
   unclassified_energy: ["미분류 전력량 데이터", "Unclassified readings"],
 };
 type Props = {
+  events: Entry[];
+  retry?: () => void;
+  refreshing: boolean;
   doc: Snapshot;
   device?: Device;
   ko: (a: string, b: string) => string;
@@ -48,6 +53,9 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 export function Diagnostics({
   doc,
   device: d,
+  events,
+  retry,
+  refreshing,
   ko: t,
   name,
   age,
@@ -105,6 +113,33 @@ export function Diagnostics({
                   "Check the format and unit of the latest message.",
                 )
               : "";
+  const log = events.filter((row) => !d || (row.device && row.id === d.id));
+  const timeline = (
+    <details className="timeline">
+      <summary>
+        <History />
+        {t("최근 상태 변화", "Recent status changes")} · {log.length}
+      </summary>
+      <small>
+        {t(
+          "화면을 연 뒤 처음 확인한 상태와 이후 변화입니다.",
+          "Initial status and changes since this page opened.",
+        )}
+      </small>
+      {log.map((row, i) => (
+        <div className="detail" key={i}>
+          <span>
+            {row.device
+              ? (doc.devices.find((item) => item.id === row.id)?.name ??
+                t("이전 기기", "Previous device"))
+              : name(row.id)}
+            <small>{new Date(row.at).toLocaleTimeString("en-GB")}</small>
+          </span>
+          {badge(row.status)}
+        </div>
+      ))}
+    </details>
+  );
   if (!d) {
     const report = safeReport(doc);
     const groups = bridge
@@ -119,6 +154,14 @@ export function Diagnostics({
       : [];
     return (
       <>
+        {retry && (
+          <button className="save-report" disabled={refreshing} onClick={retry}>
+            <RefreshCw />
+            {refreshing
+              ? t("확인 중", "Refreshing")
+              : t("상태 새로고침", "Refresh status")}
+          </button>
+        )}
         {doc.connections.map((c) => (
           <div key={c.id} className="detail">
             <div>
@@ -171,6 +214,7 @@ export function Diagnostics({
             {t("아직 집계된 데이터가 없습니다.", "No counters available yet.")}
           </small>
         )}
+        {timeline}
         <section className="support">
           <h3>
             <ListChecks />
@@ -455,6 +499,7 @@ export function Diagnostics({
               )}
             </>
           )}
+          {timeline}
         </>
       )}
     </>
