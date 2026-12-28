@@ -46,6 +46,43 @@ jobs:
           docker run --rm -i --network none --read-only --cap-drop ALL \
             --entrypoint python smoke -I - < tools/smoke_dashboard.py
       - run: docker run --rm --network none --read-only --cap-drop ALL -v "$PWD/examples:/samples:ro" smoke -c /samples/demo.json check
+      - name: Rehearse first start and restart without an external network
+        run: |
+          lab=$(mktemp -d)
+          export CAPBRIDGE_UID=$(id -u) CAPBRIDGE_GID=$(id -g)
+          export CAPBRIDGE_DATA="$lab/data" CAPBRIDGE_REPORT="$lab/report"
+          mkdir -m 700 "$CAPBRIDGE_REPORT"
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --user "$CAPBRIDGE_UID:$CAPBRIDGE_GID" -v "$lab:/lab" smoke \
+            init /lab/data --instance demo --listen 127.0.0.1 --hub 127.0.0.1
+          python3 - <<'PY'
+          import json, os, pathlib
+          path = pathlib.Path(os.environ["CAPBRIDGE_DATA"]) / "config.json"
+          config = json.loads(path.read_text())
+          assert config["mode"] == "shadow" and not config["devices"]
+          path.write_text(json.dumps({**config, "data": "/data"}))
+          PY
+          cat > "$lab/offline.yaml" <<'YAML'
+          services:
+            bridge:
+              network_mode: none
+              image: smoke
+              restart: "no"
+              healthcheck:
+                interval: 2s
+          YAML
+          export COMPOSE_FILE="compose.yaml:$lab/offline.yaml"
+          trap 'docker compose down -v' EXIT
+          sha256sum "$CAPBRIDGE_DATA/config.json" "$CAPBRIDGE_DATA/server.key" > "$lab/checksums"
+          for attempt in 1 2; do
+            docker compose up -d --no-build --pull never --wait --wait-timeout 45
+            docker compose exec -T bridge capbridge -c /data/config.json status
+            test -s "$CAPBRIDGE_REPORT/bridge.json"
+            docker compose stop bridge
+            sha256sum -c "$lab/checksums"
+            mv "$CAPBRIDGE_DATA/health.json" "$lab/health-$attempt.json"
+            mv "$CAPBRIDGE_REPORT/bridge.json" "$lab/report-$attempt.json"
+          done
 
   release:
     needs: [test, container]

@@ -1,0 +1,34 @@
+name: Isolated Home Assistant
+on:
+  pull_request:
+    paths:
+      - 'integration/**'
+      - 'capbridge/**'
+      - '.github/workflows/ha.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise Discovery with synthetic devices on loopback
+        run: |
+          set -eu
+          ha=ghcr.io/home-assistant/home-assistant:stable
+          docker pull "$ha"
+          docker pull eclipse-mosquitto:2
+          trap 'docker rm -f lab-broker >/dev/null 2>&1 || true' EXIT
+          printf 'allow_anonymous true\nlistener 21883 127.0.0.1\n' > "$RUNNER_TEMP/lab.conf"
+          docker run -d --name lab-broker --network none --user 1883:1883 \
+            -v "$RUNNER_TEMP/lab.conf:/lab.conf:ro" eclipse-mosquitto:2 mosquitto -c /lab.conf
+          docker run --rm --network container:lab-broker --entrypoint python \
+            -e CAPBRIDGE_DISPOSABLE_HA=1 -e PYTHONPATH=/lab \
+            -v "$PWD/integration:/lab/integration:ro" -v "$PWD/capbridge:/lab/capbridge:ro" \
+            "$ha" /lab/integration/isolated_ha.py
