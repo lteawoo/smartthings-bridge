@@ -12,7 +12,9 @@ COPY pyproject.toml LICENSE README.md ./
 COPY capbridge ./capbridge
 COPY frontend/SHADCN-LICENSE.md ./frontend/
 COPY --from=dashboard /ui/dist/index.html ./frontend/dist/index.html
-RUN pip install --disable-pip-version-check --no-cache-dir --prefix=/install . && \
+RUN python -m pip wheel --no-cache-dir --disable-pip-version-check --wheel-dir=/wheels .
+WORKDIR /install
+RUN python -m pip install --no-index --no-cache-dir --no-deps --prefix=/install /wheels/*.whl && \
     test -s /install/lib/python*/site-packages/capbridge/web/dist/index.html
 
 FROM python:3.12-slim

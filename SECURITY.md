@@ -8,6 +8,18 @@
 - Keep safety interlocks and shutdown policies outside the bridge. Check physical device state independently.
 - The dashboard listens on loopback and has no login. Keep it off public networks, avoid port forwarding, and only load trusted UI builds. Give its process read access to the report without exposing the entire installation directory.
 
+## Optional local setup
+
+Only start `dashboard --setup-config` on a trusted, single-user host. Any process that
+can reach the loopback service can read the setup token. Host, origin and token checks
+guard against cross-site browser requests. They do not authenticate local users.
+Use a private directory for the configuration, inventory and adjacent `.setup-backup`
+file. The backup contains the entire previous configuration, including any credentials.
+Reserve the `.setup-backup` and `.setup-lock` suffixes for this tool. Stop the dashboard
+before editing files elsewhere. Use a separate working copy for a running installation.
+The browser receives device names, fields, opaque row IDs and check results.
+Setup does not contact platforms, install drivers, restart the receiver or grant control.
+
 ## Reporting
 
 Use the repository's [private security report form](https://github.com/lteawoo/smartthings-bridge/security/advisories/new)

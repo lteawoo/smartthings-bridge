@@ -1,0 +1,6 @@
+include README.ko.md SECURITY.md CONTRIBUTING.md
+include frontend/package.json frontend/pnpm-lock.yaml frontend/tsconfig.json
+include frontend/index.html frontend/*.ts frontend/*.tsx frontend/*.css
+include examples/demo.json
+include tools/smoke_dashboard.py
+recursive-include docs *.md

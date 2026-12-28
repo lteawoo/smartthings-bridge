@@ -23,7 +23,10 @@ def main():
     commands.add_parser("observation")
     commands.add_parser("probe")
     dashboard = commands.add_parser("dashboard")
-    source = dashboard.add_mutually_exclusive_group(required=True)
+    source = dashboard.add_mutually_exclusive_group()
+    dashboard.add_argument("--setup-config", type=Path)
+    dashboard.add_argument("--inventory", type=Path)
+    commands.add_parser("sample-inventory").add_argument("output", type=Path)
     source.add_argument("--demo", action="store_true")
     source.add_argument("--report", type=Path)
     dashboard.add_argument("--ui-dir", type=Path)
@@ -58,12 +61,26 @@ def main():
     for flag in ("apply", "control", "prune", "remove"):
         provision.add_argument("--" + flag, action="store_true")
     opts = p.parse_args()
+    if opts.verb == "sample-inventory":
+        from .guided import sample
+
+        sample(opts.output)
+        return
     if opts.verb == "dashboard":
         from .dashboard import run
 
         if not 1 <= opts.port <= 65535:
             p.error("choose a valid dashboard port")
-        run(opts.report, opts.ui_dir, opts.port)
+        from .guided import Setup
+
+        if opts.setup_config and opts.demo:
+            p.error("demo mode cannot edit configuration")
+        if opts.inventory and not opts.setup_config:
+            p.error("inventory requires --setup-config")
+        if not (opts.setup_config or opts.demo or opts.report):
+            p.error("choose --demo, --report or --setup-config")
+        setup = Setup(opts.setup_config, opts.inventory) if opts.setup_config else None
+        run(opts.report, opts.ui_dir, opts.port, setup)
         return
     if opts.verb in ("backup", "restore"):
         from .recovery import copy_install

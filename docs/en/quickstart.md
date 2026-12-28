@@ -54,6 +54,35 @@ all enabled connections and fields as stale. An unconfigured connection stays di
 is missing or invalid, the API returns HTTP 200 with an empty device list and `stale: true`.
 The connection status indicates whether the dashboard is waiting for a report or failed to read it.
 
+## Guided setup
+
+Stop the demo server first. Use a new directory and the trusted frontend build from above.
+Omit `--ui-dir frontend/dist` if your package includes the dashboard.
+
+```sh
+capbridge init setup-lab --instance demo --listen 127.0.0.1 --hub 127.0.0.1
+capbridge sample-inventory setup-lab/inventory.json
+capbridge dashboard --setup-config setup-lab/config.json --inventory setup-lab/inventory.json --ui-dir frontend/dist
+```
+
+Open [the dashboard](http://127.0.0.1:8765). Select the study sensor and choose humidity.
+Review the selection and save within ten minutes. Check the new entry under `devices`
+in `setup-lab/config.json`. Restore to return to the original file. Only the latest save
+can be undone, and only while the saved file is unchanged. Existing mappings stay locked.
+New devices have no control permissions.
+
+The checks cover local settings and TLS files. Missing platform settings are expected
+in this example. Connection status comes from the receiver report, which is absent here.
+For a real setup, use a private copy of the configuration and a JSON inventory.
+Supported inputs include a Home Assistant entity registry (`data.entities`), a SmartThings
+device list (array or `items`) or both arrays under `ha` and `st` as in the sample.
+If a device has several entities for one field, keep only the intended one in the copy.
+Without `--inventory` you can inspect configured devices and undo the latest save.
+
+Saving changes only the local file. Follow the [installation guide](../../README.md#prepare-an-installation)
+to check the configuration with `doctor`, update Edge profiles and rules as needed,
+and restart the receiver. Keep the [configuration and backup private](../../SECURITY.md#optional-local-setup).
+
 ## Generate an example Edge package
 
 Use a fresh checkout where `local` does not exist. Both addresses refer to this host.

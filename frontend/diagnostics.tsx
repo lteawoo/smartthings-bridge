@@ -1,3 +1,5 @@
+import { safeReport } from "./setup";
+import { Download, ListChecks } from "lucide-react";
 import { useState } from "react";
 import {
   SlidersHorizontal,
@@ -102,7 +104,18 @@ export function Diagnostics({
                   "Check the format and unit of the latest message.",
                 )
               : "";
-  if (!d)
+  if (!d) {
+    const report = safeReport(doc);
+    const groups = bridge
+      ? [
+          [t("전원·전력", "Power"), "switch", "power", "energy"],
+          [t("환경", "Environment"), "temperature", "humidity", "battery"],
+          [t("감지", "Detection"), "motion", "contact"],
+          [t("조명", "Lights"), "level", "kelvin", "hue", "saturation"],
+          [t("블라인드", "Shades"), "shade", "position"],
+          [t("버튼", "Buttons"), "button"],
+        ]
+      : [];
     return (
       <>
         {doc.connections.map((c) => (
@@ -157,8 +170,92 @@ export function Diagnostics({
             {t("아직 집계된 데이터가 없습니다.", "No counters available yet.")}
           </small>
         )}
+        <section className="support">
+          <h3>
+            <ListChecks />
+            {bridge
+              ? t("지원 항목", "Supported fields")
+              : t("모델별 지원 범위", "Model support")}
+          </h3>
+          {bridge ? (
+            <>
+              {groups.map(([label, ...fields]) => (
+                <Row
+                  key={label}
+                  label={label}
+                  value={fields
+                    .map((k) =>
+                      k === "button"
+                        ? t(
+                            "누름 · 길게 누름 · 두 번 누름",
+                            "Press · hold · double press",
+                          )
+                        : k === "shade"
+                          ? t("열림 상태", "State")
+                          : name(k),
+                    )
+                    .join(" · ")}
+                />
+              ))}
+              <small>
+                {t(
+                  "기기와 연동 방향에 따라 공유할 수 있는 항목이 달라집니다.",
+                  "Available fields depend on the device and direction.",
+                )}
+              </small>
+            </>
+          ) : (
+            <>
+              <Row
+                label="B530-W · B530-WE"
+                value={t("수신 전용", "Receive only")}
+              />
+              <Row label="B540-WE" value={t("수신 전용", "Receive only")} />
+              <Row
+                label="B540-W"
+                value={t("수신 · 일부 제어¹", "Read · limited control¹")}
+              />
+              <small>
+                {t(
+                  "¹ 제어는 펌웨어 1.01.24에서만 실험적으로 지원하며 기본값은 꺼짐입니다. 이 화면에서는 전원을 바꿀 수 없습니다.",
+                  "¹ Experimental controls require firmware 1.01.24 and are off by default. This dashboard cannot switch power.",
+                )}
+              </small>
+            </>
+          )}
+          <h3>
+            <Download />
+            {t("진단 파일", "Diagnostics file")}
+          </h3>
+          <small>
+            {t(
+              "연결 상태와 항목별 개수만 저장합니다. 기기 이름, 주소, 측정값은 포함하지 않습니다.",
+              "Includes connection states and counts. Excludes names, addresses and readings.",
+            )}
+          </small>
+          <details>
+            <summary>{t("저장할 내용 보기", "Preview JSON")}</summary>
+            <pre>{report}</pre>
+          </details>
+          <button
+            className="save-report"
+            onClick={() => {
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(
+                new Blob([report], { type: "application/json" }),
+              );
+              a.download = doc.product + "-diagnostics.json";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            }}
+          >
+            <Download />
+            {t("진단 파일 저장", "Save diagnostics")}
+          </button>
+        </section>
       </>
     );
+  }
   const m = d.meter;
   const valid = /^\d+$/.test(ttl) && +ttl >= 30 && +ttl <= 86400;
   return (
@@ -269,8 +366,8 @@ export function Diagnostics({
               <Row label={t("펌웨어", "Firmware")} value={d.firmware} />
               <small>
                 {t(
-                  "이 화면에서는 플러그를 등록하거나 전원을 바꿀 수 없습니다.",
-                  "Pairing and power control are unavailable here.",
+                  "여기서는 수신 지연 기준만 미리 확인할 수 있습니다.",
+                  "This is a preview of the delay threshold.",
                 )}
               </small>
             </>
