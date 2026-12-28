@@ -4,6 +4,7 @@ import json
 import math
 import re
 import time
+from importlib.resources import files
 
 from aiohttp import web
 
@@ -11,6 +12,7 @@ from .model import TRAITS
 
 _LINKS = {"hub": "hub_online", "ha": "ha_online", "mqtt": "mqtt"}
 _FIELDS = {"current", "waiting", "offline", "stale"}
+_COUNTERS = ("counter_drops", "check_errors", "denied")
 
 
 def _timestamp(value):
@@ -26,6 +28,8 @@ def _empty(state):
         "demo": False,
         "updated_at": None,
         "stale": True,
+        "mode": None,
+        "counts": {key: None for key in _COUNTERS},
         "connections": [{"id": k, "status": state} for k in _LINKS],
         "devices": [],
     }
@@ -36,6 +40,14 @@ def _project(doc, now):
     result = _empty("waiting")
     stale = not -5 <= now - at < 30
     result.update(updated_at=at, stale=stale)
+    if doc["mode"] not in ("active", "shadow"):
+        raise ValueError("invalid mode")
+    result["mode"] = doc["mode"]
+    for key in _COUNTERS:
+        value = doc.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("invalid counter")
+        result["counts"][key] = value
     enabled = doc["integration_enabled"]
     for link in result["connections"]:
         key = link["id"]
@@ -61,6 +73,8 @@ def _project(doc, now):
         ids.add(uid)
         if not isinstance(name, str) or not 1 <= len(name) <= 64:
             raise ValueError("invalid name")
+        if item["origin"] not in ("st", "ha") or type(item["protected"]) is not bool:
+            raise ValueError("invalid device")
         fields = []
         for key, row in item["traits"].items():
             state = row["status"]
@@ -78,15 +92,34 @@ def _project(doc, now):
                     "at": stamp,
                     "unit": TRAITS[key].unit or None,
                     "value": None,
+                    "writable": (
+                        state == "current"
+                        and doc["mode"] == "active"
+                        and not item["protected"]
+                        and row.get("writable") is True
+                        and bool(TRAITS[key].commands)
+                        and now <= _timestamp(row.get("write_until", 0))
+                    ),
                 }
             )
-        result["devices"].append({"id": uid, "name": name, "model": None, "fields": fields})
+        result["devices"].append(
+            {
+                "id": uid,
+                "name": name,
+                "model": None,
+                "fields": fields,
+                "origin": item["origin"],
+                "protected": item["protected"],
+            }
+        )
     return result
 
 
 def _demo(now):
     result = _empty("current")
     result.update(demo=True, updated_at=now, stale=False)
+    result["mode"] = "shadow"
+    result["counts"] = dict.fromkeys(_COUNTERS, 0)
     for uid, name, readings in (
         (
             "meter",
@@ -109,9 +142,19 @@ def _demo(now):
                     if value is None
                     else "current",
                     "at": now - age if age is not None else None,
+                    "writable": False,
                 }
             )
-        result["devices"].append({"id": uid, "name": name, "model": None, "fields": fields})
+        result["devices"].append(
+            {
+                "id": uid,
+                "name": name,
+                "model": None,
+                "fields": fields,
+                "origin": "ha" if uid == "lamp" else "st",
+                "protected": uid == "meter",
+            }
+        )
     return result
 
 
@@ -142,6 +185,10 @@ def application(report, ui_dir=None):
         if path.is_symlink() or not path.is_file():
             raise ValueError("expected a regular index.html")
         index = path.read_bytes()
+    else:
+        bundled = files("capbridge").joinpath("web", "dist", "index.html")
+        if bundled.is_file():
+            index = bundled.read_bytes()
 
     @web.middleware
     async def guard(request, handler):

@@ -15,36 +15,44 @@ python -m unittest discover -s tests -q
 Expect `devices 5 discovery 3`. The meter contributes three MQTT entities.
 The four remaining devices supply Home Assistant traits for Edge mirrors.
 
-## Read-only management API
+## Open the dashboard
 
-Run one of these commands in a separate terminal.
+The dashboard shows when each device last reported and which connections need attention.
+The demo includes a plug drawing 0 W, a delayed humidity reading and a light that has yet to report its brightness.
+
+If you installed a wheel with the dashboard bundled, run `capbridge dashboard --demo`.
+For a fresh source checkout, build the dashboard first with Node 24 and pnpm 11.
 
 ```sh
-capbridge dashboard --demo
-capbridge dashboard --report report/bridge.json
+cd frontend
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm build
+cd ..
+capbridge dashboard --demo --ui-dir frontend/dist
 ```
 
-Open [the local status endpoint](http://127.0.0.1:8765/api/v1/status). Use
-`--port` to change the port. Both commands listen only on IPv4 loopback.
-To serve an interface at `/`, add `--ui-dir PATH` pointing to a trusted
-single-file build containing `index.html`. No other files are served.
-The API has no login. Use a trusted machine and never forward the port.
-The UI can see configured display names, so keep them free of secrets.
+Open [SmartThings Bridge](http://127.0.0.1:8765/) on the same computer. Stop the demo with Ctrl+C.
+To include the dashboard in a wheel, run `python -m pip wheel --no-deps -w dist .` after the UI build.
+Without the built UI, a clean installation still supports the CLI and the [status API](http://127.0.0.1:8765/api/v1/status).
 
-The demo uses synthetic data, including a valid zero reading. The report
-mode reads the current receiver's `bridge.json` from `CAPBRIDGE_REPORT_DIR`
-or its local `health.json`. It needs no credentials or access to the hub.
-Allow the process read access to the report only. The hub's `/edge` listener
-does not provide this API.
+## Check a running bridge
 
-Schema 1 identifies the product as `bridge`. Each device has an opaque ID
-derived from the installation and alias. Display name changes preserve the ID.
-Live fields expose their status, unit and observation time in Unix seconds.
-Measurements are omitted (`value` is null). A disabled integration differs from
-an offline one. Device freshness follows the configured per-field expiry.
-After 30 seconds without a heartbeat, enabled sources and fields become stale.
-Missing reports return waiting, while malformed or incompatible reports
-return error. Both return HTTP 200 with `stale` true and no devices.
+Replace `--demo` with `--report report/bridge.json`. Use the path to the receiver's
+`bridge.json` under `CAPBRIDGE_REPORT_DIR`, or its private `health.json`.
+Grant read access only to that file. No hub credentials are needed. The dashboard has its own server
+and never handles hub traffic on `/edge`. The local server has no login and displays device names.
+Use a trusted computer and do not forward the port. Set `--port` to choose a different local port.
+Only use `--ui-dir` with a trusted build. It replaces the bundled page with the selected `index.html`.
+
+The [read-only API](http://127.0.0.1:8765/api/v1/status) reports the operating mode, source platform,
+counter drops, failed checks and rejected requests. A field's `writable` flag describes bridge permissions.
+The dashboard cannot send commands. Live fields provide the unit, report time in Unix seconds and status.
+Their `value` is null. A missing value does not mean zero.
+
+Each field can expire independently. After 30 seconds without a receiver update, the dashboard marks
+all enabled connections and fields as stale. An unconfigured connection stays disabled. If the file
+is missing or invalid, the API returns HTTP 200 with an empty device list and `stale: true`.
+The connection status indicates whether the dashboard is waiting for a report or failed to read it.
 
 ## Generate an example Edge package
 
@@ -62,11 +70,3 @@ These commands do not enroll a hub, apply rules or start a network service.
 To evaluate a real installation, read the [security notes](../../SECURITY.md)
 and [installation guide](../../README.md#prepare-an-installation). Generate fresh
 credentials and keep the local demo separate.
-
-## Management UI preview
-
-Use Node 24 and pnpm 11. In `frontend`, run `pnpm install --frozen-lockfile --ignore-scripts` and `pnpm build`. Open `frontend/dist/index.html` directly to compare Flow, List and Cards with fictional readings. Use the following command from the repository root to run the same UI against the local demo API. Keep the server on loopback.
-
-```sh
-capbridge dashboard --demo --ui-dir frontend/dist
-```

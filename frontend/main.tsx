@@ -1,3 +1,4 @@
+import { Diagnostics } from "./diagnostics";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -40,6 +41,8 @@ import {
   LayoutGrid,
   List,
   Route,
+  Stethoscope,
+  ArrowDownWideNarrow,
 } from "lucide-react";
 import { Button } from "./button";
 import {
@@ -58,13 +61,13 @@ const preview =
   import.meta.env.DEV ||
   location.hash === "#preview";
 const client = new QueryClient();
-const tabs = ["A", "B", "C"];
+
 const statuses = {
-  current: ["정상", "Current"],
-  stale: ["수신 지연", "Stale"],
+  current: ["정상", "Healthy"],
+  stale: ["수신 지연", "Delayed"],
   offline: ["연결 끊김", "Offline"],
   disabled: ["미사용", "Disabled"],
-  waiting: ["대기", "Waiting"],
+  waiting: ["수신 대기", "Waiting"],
   error: ["오류", "Error"],
 };
 const labels: Record<string, string[]> = {
@@ -77,11 +80,11 @@ const labels: Record<string, string[]> = {
   switch: ["전원", "Power"],
   temperature: ["온도", "Temperature"],
   humidity: ["습도", "Humidity"],
-  contact: ["문 열림", "Contact"],
+  contact: ["열림 상태", "Contact"],
   battery: ["배터리", "Battery"],
   shade: ["블라인드", "Blind"],
   level: ["밝기", "Brightness"],
-  position: ["열림 정도", "Position"],
+  position: ["열림 비율", "Position"],
   motion: ["움직임", "Motion"],
   kelvin: ["색온도", "Color temperature"],
   hue: ["색상", "Hue"],
@@ -90,13 +93,16 @@ const labels: Record<string, string[]> = {
   hub: ["SmartThings 허브", "SmartThings hub"],
   ha: ["Home Assistant", "Home Assistant"],
   mqtt: ["MQTT", "MQTT"],
-  source: ["기기 브로커", "Device broker"],
-  destination: ["HA 브로커", "HA broker"],
+  source: ["기기 MQTT", "Device MQTT"],
+  destination: ["HA MQTT", "HA MQTT"],
 };
 const titles = { bridge: "SmartThings Bridge", dawon: "Dawon2MQTT" };
 function App() {
-  const [layout, setLayout] = useState(0),
-    [product, setProduct] = useState<Product>("bridge"),
+  const [compact, setCompact] = useState(false),
+    [sort, sortBy] = useState(false),
+    [product, setProduct] = useState<Product>(
+      location.hash.includes("dawon") ? "dawon" : "bridge",
+    ),
     [en, english] = useState(false),
     [reverse, toggle] = useState(false);
   const [filter, select] = useState(0),
@@ -104,7 +110,7 @@ function App() {
     [id, open] = useState(""),
     [details, show] = useState(false);
   useEffect(() => {
-    const close = () => show(false);
+    const close = () => show(!!history.state?.panel && !!origin.current);
     window.addEventListener("popstate", close);
     return () => window.removeEventListener("popstate", close);
   }, []);
@@ -120,7 +126,7 @@ function App() {
   const doc = preview ? sample(product, en) : api.data;
   const ko = (a: string, b: string) => (en ? b : a);
   const name = (key: string) => labels[key]?.[+en] ?? key;
-  const dark = reverse !== (layout === 1);
+  const dark = reverse;
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "ko";
     document.title = doc ? titles[doc.product] : "Status";
@@ -152,8 +158,15 @@ function App() {
   const list = devices.filter(
     (d) =>
       (filter === 0 || (filter === 1) === (state(d) === "current")) &&
-      [d.name, d.model].join(" ").toLowerCase().includes(search.toLowerCase()),
+      [d.name, d.model]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   );
+  if (sort)
+    list.sort((a, b) =>
+      a.name.localeCompare(b.name, en ? "en" : "ko", { numeric: true }),
+    );
   const count = all - good,
     chosen = devices.find((d) => d.id === id),
     connections = doc.connections;
@@ -171,7 +184,12 @@ function App() {
   const stat = (s: Status) => statuses[s][+en];
   const age = (f?: Field) => {
     if (f?.at == null || !doc.updated_at) return "—";
-    const seconds = Math.max(0, Math.floor(doc.updated_at - f.at));
+    const seconds = Math.max(
+      0,
+      Math.floor(
+        (doc.demo && !doc.stale ? doc.updated_at : Date.now() / 1000) - f.at,
+      ),
+    );
     return seconds < 60
       ? seconds + ko("초 전", "s ago")
       : seconds < 3600
@@ -236,13 +254,15 @@ function App() {
               Lightbulb,
               PanelTop,
             ])[Number(d.id.split("-")[1])]
-      : key === "temperature"
-        ? Thermometer
-        : key === "contact"
-          ? DoorClosed
-          : key === "level"
-            ? Lightbulb
-            : PlugZap;
+      : d.fields.some((f) => f.id === "position" || f.id === "shade")
+        ? Blinds
+        : key === "temperature"
+          ? Thermometer
+          : key === "contact"
+            ? DoorClosed
+            : key === "level"
+              ? Lightbulb
+              : PlugZap;
   }
   function inspect(e: React.MouseEvent<HTMLButtonElement>, device = "") {
     origin.current = e.currentTarget;
@@ -273,9 +293,11 @@ function App() {
                   : Server;
         const s =
           k === "adapter"
-            ? doc.stale
-              ? "stale"
-              : "current"
+            ? doc.updated_at == null
+              ? (connections[0]?.status ?? "waiting")
+              : doc.stale
+                ? "stale"
+                : "current"
             : (connections.find((c) => c.id === k)?.status ?? "disabled");
         return (
           <div key={k} className={"node " + s}>
@@ -288,9 +310,7 @@ function App() {
               <small>{stat(s)}</small>
             </span>
             {i < 2 && (
-              <span className="track">
-                <ArrowRight size={16} />
-              </span>
+              <span className="track">{!b && <ArrowRight size={16} />}</span>
             )}
           </div>
         );
@@ -302,7 +322,7 @@ function App() {
     <div className="numbers">
       {[
         [ko("전체 기기", "Devices"), all],
-        [ko("정상", "Current"), good],
+        [ko("정상", "Healthy"), good],
         [ko("확인 필요", "Review"), count],
       ].map(([text, n], i) => (
         <button
@@ -324,61 +344,10 @@ function App() {
     </div>
   );
   return (
-    <div data-dark={dark} className={"app option" + tabs[layout]}>
-      <div className="switcher">
-        <div className="wrap flex items-center justify-between gap-3">
-          <div className="tabs">
-            {tabs.map((x, i) => {
-              const Icon = [Route, List, LayoutGrid][i];
-              return (
-                <button
-                  key={x}
-                  aria-label={
-                    [
-                      ko("A 흐름", "A Flow"),
-                      ko("B 목록", "B List"),
-                      ko("C 카드", "C Cards"),
-                    ][i]
-                  }
-                  aria-pressed={layout === i}
-                  onClick={() => {
-                    setLayout(i);
-                    toggle(false);
-                  }}
-                >
-                  <Icon size={16} />
-                  {x}
-                  <span>
-                    {
-                      [
-                        ko("흐름", "Flow"),
-                        ko("목록", "List"),
-                        ko("카드", "Cards"),
-                      ][i]
-                    }
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {preview && (
-            <div className="tabs products">
-              {(["bridge", "dawon"] as Product[]).map((p) => (
-                <button
-                  key={p}
-                  aria-pressed={product === p}
-                  onClick={() => {
-                    setProduct(p);
-                    reset();
-                  }}
-                >
-                  {p === "bridge" ? "Bridge" : "Dawon"}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+    <div
+      data-dark={dark}
+      className={"app " + (compact ? "dense" : b ? "bridge" : "dawon")}
+    >
       <header>
         <div className="wrap flex items-center gap-3">
           <span className="logo">
@@ -386,11 +355,18 @@ function App() {
           </span>
           <b>{titles[doc.product]}</b>
           <span className="tag">
-            {doc.demo
-              ? ko("모의 데이터", "Demo")
-              : ko("읽기 전용", "Read only")}
+            {doc.demo ? ko("데모", "Demo") : ko("읽기 전용", "Read only")}
           </span>
           <div className="flex ml-auto">
+            <Button
+              className="diagnostics"
+              variant="ghost"
+              aria-label={ko("연결 진단", "Diagnostics")}
+              onClick={(e) => inspect(e)}
+            >
+              <Stethoscope />
+              <span>{ko("연결 진단", "Diagnostics")}</span>
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -416,34 +392,45 @@ function App() {
           <p className="notice" role="alert">
             {connections.some((c) => c.status === "error")
               ? ko(
-                  "상태 보고서를 읽을 수 없습니다.",
+                  "상태 파일을 읽을 수 없습니다.",
                   "Unable to read the status report.",
                 )
               : doc.updated_at == null
                 ? ko(
-                    "첫 상태 보고서를 기다리고 있습니다.",
+                    "첫 데이터를 기다리는 중입니다.",
                     "Waiting for the first report.",
                   )
                 : ko(
-                    "상태 보고서가 만료됐습니다. 연결을 확인하세요.",
+                    "상태 갱신이 멈췄습니다. 수집기가 실행 중인지 확인하세요.",
                     "Report expired. Check connections.",
                   )}
           </p>
         )}
         <div className="intro">
           <h1>
-            {layout === 0
-              ? ko("연결 현황", "Overview")
-              : layout === 1
-                ? ko("기기 모니터", "Device monitor")
-                : ko("내 기기", "My devices")}
+            {b
+              ? ko("연결 상태", "Connections")
+              : ko("전력 현황", "Power overview")}
           </h1>
+          {preview && (
+            <select
+              className="products"
+              aria-label={ko("데모 선택", "Demo product")}
+              value={product}
+              onChange={(e) => {
+                setProduct(e.target.value as Product);
+                reset();
+                setCompact(false);
+              }}
+            >
+              <option value="bridge">Bridge</option>
+              <option value="dawon">Dawon</option>
+            </select>
+          )}
           <span>
             <Activity size={16} />
-            {doc.demo
-              ? ko("모의 데이터", "Demo")
-              : ko("마지막 확인", "Checked")}{" "}
-            ·{" "}
+            {ko("마지막 갱신", "Updated")}
+            {" · "}
             {doc.updated_at
               ? new Date(doc.updated_at * 1000).toLocaleTimeString("en-GB")
               : "—"}
@@ -451,79 +438,90 @@ function App() {
         </div>
         <div className="board">
           <aside>
-            {layout === 0 && path}
-            {layout !== 0 && (
+            {b && path}
+            {!b && (
               <div className="focus">
-                <small>
-                  {b
-                    ? ko("최신 속성", "Current fields")
-                    : ko("수신 전력 합계", "Reported power")}
-                </small>
+                <small>{ko("현재 소비전력", "Total power")}</small>
                 <div className="figure">
-                  {b
-                    ? devices.reduce(
-                        (n, d) =>
-                          n +
-                          d.fields.filter((f) => f.status === "current").length,
-                        0,
-                      )
-                    : total}
-                  <span>
-                    {b
-                      ? " / " + devices.reduce((n, d) => n + d.fields.length, 0)
-                      : " W"}
-                  </span>
-                </div>
-                <div className="meter">
-                  {devices.flatMap((d) =>
-                    d.fields
-                      .filter((f) => b || f.id === "power")
-                      .map((f) => <i key={d.id + f.id} className={f.status} />),
-                  )}
+                  {total}
+                  <span> W</span>
                 </div>
                 <small>
-                  {b
-                    ? ko("속성별 수신 상태", "Field status")
-                    : ko(
-                        sum.length + "대의 유효한 측정값",
-                        sum.length + " current readings",
-                      )}
+                  {ko(
+                    all + "대 중 " + sum.length + "대 집계",
+                    sum.length + " of " + all + " reporting",
+                  )}
                 </small>
               </div>
             )}
             {stats}
-            {layout !== 0 && path}
+            {!b && path}
           </aside>
           <section id="inventory">
             <div className="tools">
               <h2>
-                {ko("기기", "Devices")} <span>{list.length}</span>
+                {
+                  [
+                    ko("전체 기기", "All devices"),
+                    ko("정상 기기", "Healthy"),
+                    ko("확인 필요", "Needs attention"),
+                  ][filter]
+                }{" "}
+                <span>{list.length}</span>
               </h2>
-              <button
-                className="filter"
-                aria-pressed={filter === 2}
-                onClick={() => select(filter === 2 ? 0 : 2)}
-              >
-                <Clock3 size={15} />
-                {ko("확인 필요", "Review")} {count}
-              </button>
-              <label className="search">
-                <Search size={16} />
-                <input
-                  aria-label={ko("기기 검색", "Find device")}
-                  type="search"
-                  placeholder={ko("기기 검색", "Find device")}
-                  value={search}
-                  onChange={(e) => query(e.target.value)}
-                />
-              </label>
+              <div className="actions">
+                <label className="search">
+                  <Search size={16} />
+                  <input
+                    aria-label={ko("기기 검색", "Find device")}
+                    type="search"
+                    placeholder={ko("기기 검색", "Find device")}
+                    value={search}
+                    onChange={(e) => query(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="sort"
+                  aria-pressed={sort}
+                  aria-label={ko("이름순 정렬", "Sort by name")}
+                  title={ko("이름순 정렬", "Sort by name")}
+                  onClick={() => sortBy(!sort)}
+                >
+                  <ArrowDownWideNarrow size={18} />
+                </button>
+                <div className="views">
+                  {[b ? Route : LayoutGrid, List].map((Icon, i) => (
+                    <button
+                      key={i}
+                      aria-label={
+                        i
+                          ? ko("목록 보기", "List")
+                          : b
+                            ? ko("연결 보기", "Overview")
+                            : ko("카드 보기", "Cards")
+                      }
+                      title={
+                        i
+                          ? ko("목록 보기", "List")
+                          : b
+                            ? ko("연결 보기", "Overview")
+                            : ko("카드 보기", "Cards")
+                      }
+                      aria-pressed={compact === !!i}
+                      onClick={() => setCompact(!!i)}
+                    >
+                      <Icon size={17} />
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="inventory">
               <div className="line headings">
                 <span>{ko("기기 이름", "Name")}</span>
                 <span>{b ? ko("속성", "Attribute") : ko("모델", "Model")}</span>
                 <span>
-                  {b ? ko("최근 값", "Value") : ko("소비전력", "Power")}
+                  {b ? ko("측정값", "Value") : ko("소비전력", "Power")}
                 </span>
                 <span>{ko("상태", "Status")}</span>
                 <span>{ko("마지막 수신", "Last report")}</span>
@@ -557,7 +555,12 @@ function App() {
                           )}
                     </strong>
                     {badge(state(d))}
-                    <small>{age(f)}</small>
+                    <small>
+                      {!b && state(d) !== "current"
+                        ? name(f?.id ?? "") + " · "
+                        : ""}
+                      {age(f)}
+                    </small>
                     <ChevronRight size={16} className="more" />
                   </button>
                 );
@@ -565,10 +568,25 @@ function App() {
               {!list.length && (
                 <div className="empty">
                   <Unplug />
-                  {ko("표시할 기기가 없습니다.", "No matching devices")}
-                  <Button variant="outline" onClick={reset}>
-                    {ko("초기화", "Reset")}
-                  </Button>
+                  {!all
+                    ? ko(
+                        "아직 등록된 기기가 없습니다.",
+                        "No devices registered.",
+                      )
+                    : filter === 2 && !count
+                      ? ko(
+                          "확인이 필요한 기기가 없습니다.",
+                          "No issues to review.",
+                        )
+                      : ko(
+                          "조건에 맞는 기기가 없습니다.",
+                          "No matching devices.",
+                        )}
+                  {(!!filter || !!search) && (
+                    <Button variant="outline" onClick={reset}>
+                      {ko("필터 지우기", "Clear filters")}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -594,14 +612,18 @@ function App() {
             className="sheet"
             onCloseAutoFocus={(e) => {
               e.preventDefault();
-              origin.current?.focus();
+              if (origin.current?.isConnected) origin.current.focus();
+              else
+                document
+                  .querySelector<HTMLInputElement>(".search input")
+                  ?.focus();
             }}
           >
             <Dialog.Title>
-              {chosen?.name ?? ko("연결 상태", "Connections")}
+              {chosen?.name ?? ko("연결 진단", "Diagnostics")}
             </Dialog.Title>
             <Dialog.Description>
-              {chosen?.model ?? titles[doc.product]} ·{" "}
+              {chosen?.model?.replace("_", "-") ?? titles[doc.product]} ·{" "}
               {ko("읽기 전용", "Read only")}
             </Dialog.Description>
             <Dialog.Close asChild>
@@ -614,27 +636,22 @@ function App() {
                 <X />
               </Button>
             </Dialog.Close>
-            {chosen
-              ? chosen.fields.map((f) => (
-                  <div className="detail" key={f.id}>
-                    <div>
-                      {name(f.id)}
-                      <small>{age(f)}</small>
-                    </div>
-                    <b>
-                      {f.status === "current" && f.value == null
-                        ? ko("수신됨", "Received")
-                        : reading(f)}
-                    </b>
-                    {badge(f.status)}
-                  </div>
-                ))
-              : connections.map((c) => (
-                  <div className="detail" key={c.id}>
-                    {name(c.id)}
-                    {badge(c.status)}
-                  </div>
-                ))}
+            {id && !chosen ? (
+              <small>
+                {ko("기기 목록이 바뀌었습니다.", "Device no longer available.")}
+              </small>
+            ) : (
+              <Diagnostics
+                key={id}
+                doc={doc}
+                device={chosen}
+                ko={ko}
+                name={name}
+                age={age}
+                reading={reading}
+                badge={badge}
+              />
+            )}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

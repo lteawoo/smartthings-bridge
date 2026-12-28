@@ -62,6 +62,32 @@ class Projection(unittest.TestCase):
         self.assertTrue(self.read(-6)["stale"])
         self.assertEqual(self.read(30)["connections"][0]["status"], "stale")
 
+    def test_source_permissions_and_counters(self):
+        meter = self.doc["items"][0]
+        switch = meter["traits"]["switch"]
+        switch.update(
+            status="current",
+            at=self.b.clock(),
+            valid_until=self.b.clock() + 900,
+            writable=True,
+            write_until=self.b.clock() + 8,
+        )
+
+        def writable(t=0):
+            return self.read(t)["devices"][0]["fields"][0]["writable"]
+
+        first = self.read()
+        self.assertEqual(first["devices"][0]["origin"], "st")
+        self.assertEqual(first["counts"], {"denied": 0, "check_errors": 0, "counter_drops": 0})
+        self.assertFalse(writable())
+        self.doc["mode"] = "active"
+        self.assertTrue(writable())
+        self.assertFalse(writable(9))
+        meter["protected"] = True
+        self.assertFalse(writable())
+        self.doc["denied"] = "untrusted"
+        self.assertEqual(self.read()["devices"], [])
+
     def test_missing_bad_and_recovered_reports(self):
         self.assertEqual(snapshot(self.report, 0)["connections"][0]["status"], "waiting")
         for bad in ["invalid", "null", '{"updated_at":NaN}']:
@@ -88,6 +114,9 @@ class ManagementServer(AioHTTPTestCase):
         self.assertEqual(data["schema"], 1)
         self.assertEqual(data["product"], "bridge")
         self.assertTrue(data["demo"])
+        self.assertEqual(data["mode"], "shadow")
+        self.assertTrue(data["devices"][0]["protected"])
+        self.assertFalse(data["devices"][0]["fields"][0]["writable"])
         self.assertEqual(data["devices"][0]["fields"][1]["value"], 0)
         self.assertEqual(await (await self.client.get("/")).text(), "demo")
 

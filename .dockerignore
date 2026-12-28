@@ -7,3 +7,12 @@
 !capbridge/**/*.py
 !capbridge/adapters/edge/
 !capbridge/adapters/edge/*.lua
+!frontend/
+!frontend/package.json
+!frontend/pnpm-lock.yaml
+!frontend/tsconfig.json
+!frontend/index.html
+!frontend/*.tsx
+!frontend/*.ts
+!frontend/*.css
+!frontend/SHADCN-LICENSE.md

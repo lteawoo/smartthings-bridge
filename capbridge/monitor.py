@@ -45,6 +45,7 @@ def diagnostics(b):
                 if a
                 else None,
                 "source": a["stamp"] if a else None,
+                "write_until": a["checked"] + 300 if a else None,
                 "writable": bool(
                     online
                     and status["mode"] == "active"

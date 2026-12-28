@@ -6,16 +6,35 @@ export type Field = {
   unit: string | null;
   value: string | number | null;
   at: number | null;
+  writable?: boolean;
 };
 export type Device = {
   id: string;
   name: string;
   model: string | null;
   fields: Field[];
+  origin?: string;
+  protected?: boolean;
+  firmware?: string | null;
+  ttl?: number;
+  model_conflict?: boolean;
+  meter?: Partial<
+    Record<
+      | "estimated_kwh"
+      | "covered_s"
+      | "skipped_s"
+      | "max_s"
+      | "p95_s"
+      | "samples",
+      number | null
+    >
+  >;
 };
 export type Product = "bridge" | "dawon";
 export type Snapshot = {
   schema: 1;
+  mode?: "shadow" | "active" | null;
+  counts?: Record<string, number | null>;
   product: Product;
   demo: boolean;
   updated_at: number | null;
@@ -56,7 +75,7 @@ const sockets = [
 ];
 export function sample(product: Product, en: boolean): Snapshot {
   const b = product === "bridge",
-    now = Math.floor(Date.now() / 1000);
+    now = Date.UTC(2026, 0, 1, 5, 32, 10) / 1000;
   const devices = (b ? names : sockets).map((n, i) => {
     const age = [4, 12, 973, 22, 8, 31, 9, 14][i];
     const measure = (
@@ -69,7 +88,7 @@ export function sample(product: Product, en: boolean): Snapshot {
       value: status === "current" ? value : null,
       unit,
       status,
-      at: now - age,
+      at: now - (i === 2 && status === "current" ? 14 : age),
     });
     const field = measure(
       "power",
@@ -90,6 +109,29 @@ export function sample(product: Product, en: boolean): Snapshot {
     return {
       id: "fixture-" + i,
       name: n[+en],
+      ...(b
+        ? { origin: i === 5 ? "ha" : "st", protected: i === 0 }
+        : {
+            firmware: i % 2 ? "1.01.24" : "2.01.58",
+            ttl: 600,
+            meter: {
+              samples: 82,
+              max_s: i === 2 ? 973 : 48,
+              p95_s: 34,
+              covered_s: 2360,
+              skipped_s: i === 2 ? 973 : 0,
+              estimated_kwh: [
+                0.091,
+                0.008,
+                null,
+                0.012,
+                0,
+                0.024,
+                0.005,
+                0.027,
+              ][i],
+            },
+          }),
       model: b ? null : i % 2 ? "B540-W" : "B530-W",
       fields: b
         ? types[i]
@@ -103,6 +145,18 @@ export function sample(product: Product, en: boolean): Snapshot {
   return {
     schema: 1,
     product,
+    mode: b ? "shadow" : null,
+    counts: b
+      ? { counter_drops: 0, check_errors: 0, denied: 0 }
+      : {
+          accepted: 836,
+          ignored: 3,
+          malformed: 0,
+          old: 1,
+          output_error: 0,
+          model_conflict: 0,
+          unclassified_energy: 12,
+        },
     demo: true,
     updated_at: now,
     stale: false,
