@@ -20,6 +20,7 @@ class Install(unittest.TestCase):
             server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             server.load_cert_chain(location / "server.crt", location / "server.key")
             client = ssl.create_default_context(cafile=str(location / "root.crt"))
+            client.verify_flags |= ssl.VERIFY_X509_STRICT
             a, b, c, d = [ssl.MemoryBIO() for _ in range(4)]
             left = server.wrap_bio(a, b, server_side=True)
             right = client.wrap_bio(c, d, server_hostname="127.0.0.1")

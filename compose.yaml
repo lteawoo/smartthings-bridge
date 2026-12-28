@@ -1,7 +1,7 @@
 services:
   bridge:
     build: .
-    image: smartthings-bridge:0.4.0rc1
+    image: smartthings-bridge:local
     restart: unless-stopped
     init: true
     read_only: true
