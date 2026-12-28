@@ -50,6 +50,28 @@ def initialize(root, listen, hub, instance, port=18443):
             .not_valid_before(now - timedelta(minutes=5))
             .not_valid_after(now + timedelta(days=366 if is_root else 365))
             .add_extension(
+                x509.SubjectKeyIdentifier.from_public_key(subject_key.public_key()),
+                critical=False,
+            )
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(rootkey.public_key()),
+                critical=False,
+            )
+            .add_extension(
+                x509.KeyUsage(
+                    digital_signature=not is_root,
+                    content_commitment=False,
+                    key_encipherment=not is_root,
+                    data_encipherment=False,
+                    key_agreement=False,
+                    key_cert_sign=is_root,
+                    crl_sign=is_root,
+                    encipher_only=False,
+                    decipher_only=False,
+                ),
+                critical=True,
+            )
+            .add_extension(
                 x509.BasicConstraints(ca=is_root, path_length=0 if is_root else None),
                 critical=True,
             )
