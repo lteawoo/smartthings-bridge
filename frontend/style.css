@@ -680,6 +680,9 @@ header .diagnostics {
     display: grid;
     grid-template-columns: 1fr 1.6fr;
   }
+  .numbers:first-child {
+    grid-column: 1 / -1;
+  }
   .dawon .route {
     grid-column: 1/-1;
     min-height: 60px;
