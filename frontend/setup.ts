@@ -6,21 +6,38 @@ export type Candidate = {
   model: string | null;
   fields: string[];
   selected: boolean;
+  drift?: "missing" | "changed" | null;
+  firmware?: string | null;
 };
 export type Choice = Pick<Candidate, "id" | "fields">;
 export type Session = {
   enabled: boolean;
+  shadow?: boolean;
+  unsupported?: number;
+  profiles?: {
+    name: string;
+    endpoints: { role: string; port: number; auth: boolean; tls: boolean }[];
+  }[];
+  plan?: {
+    total: number;
+    entities: number;
+    bindings?: number;
+    retired?: number;
+  };
   token: string;
   revision: string;
   can_restore: boolean;
   checks: { id: string; status: "ok" | "error" | "warning" }[];
   devices: Candidate[];
 };
-type Action = "review" | "apply" | "restore";
+type Action = "create_profile" | "review" | "apply" | "restore";
 export async function setup(
   action?: Action,
   current?: Session,
   devices: Choice[] = [],
+  remove: string[] = [],
+  profile = "",
+  preset?: Record<string, unknown>,
 ): Promise<Session> {
   const res = await fetch("/api/v1/setup", {
     cache: "no-store",
@@ -33,7 +50,17 @@ export async function setup(
             "Content-Type": "application/json",
             "X-Setup-Token": current.token,
           },
-          body: JSON.stringify({ action, revision: current.revision, devices }),
+          body: JSON.stringify(
+            preset
+              ? { action, revision: current.revision, ...preset }
+              : {
+                  action,
+                  revision: current.revision,
+                  devices,
+                  remove,
+                  profile,
+                },
+          ),
         }
       : {}),
   });
@@ -115,6 +142,14 @@ export function fixture(product: Product, en: boolean): Session {
     enabled: true,
     token: "",
     revision: "demo",
+    profiles: [
+      {
+        name: en ? "Local test" : "로컬 테스트",
+        endpoints: (b ? ["mqtt"] : ["source", "destination"]).map(
+          (role, i) => ({ role, port: 21883 + i, auth: false, tls: false }),
+        ),
+      },
+    ],
     can_restore: false,
     devices: demo,
     checks: (b
@@ -128,6 +163,7 @@ export function changeDemo(
   action: Action,
   choices: Choice[],
   original: Session,
+  remove: string[] = [],
 ): Session {
   if (action === "restore") return original;
   if (action === "review") return s;
@@ -135,7 +171,11 @@ export function changeDemo(
     ...s,
     can_restore: true,
     devices: s.devices.map((d) =>
-      choices.some((c) => c.id === d.id) ? { ...d, selected: true } : d,
+      remove.includes(d.id)
+        ? { ...d, selected: false }
+        : choices.some((c) => c.id === d.id)
+          ? { ...d, selected: true }
+          : d,
     ),
   };
 }

@@ -14,6 +14,8 @@ from aiohttp import web
 from .adapters.edgepack import inputs
 from .adapters.ha import inventory
 from .adapters.setup import scan
+from .connections import change, edit_request
+from .connections import options as broker_options
 from .doctor import inspect
 from .model import validate
 from .onboard import key_for
@@ -237,6 +239,24 @@ class Setup:
                 report["inventory"] = "ok"
             except INVALID:
                 report["inventory"] = "error"
+        observed = {}
+        doc = {}
+        if report["inventory"] == "ok":
+            doc = json.loads(inv)
+            observed = {identity(d): d for _, d in candidates(inv)}
+
+        def drift(d):
+            if report["inventory"] != "ok" or d["origin"] != "st":
+                return None
+            if isinstance(doc, dict) and "st" not in doc and "items" not in doc:
+                return None
+            live = observed.get(identity(d))
+            if not live:
+                return "missing"
+            if live["name"] != d["name"] or not set(d["traits"]) <= set(live["traits"]):
+                return "changed"
+            return None
+
         rows = {}
         if cfg:
             try:
@@ -249,9 +269,14 @@ class Setup:
             except INVALID:
                 report["config"] = "error"
         prev = self.read_backup(raw)
-        revision = digest((digest(raw) + digest(inv) + digest(prev or b"")).encode())
+        profiles, profile_raw = broker_options(self.path, ("mqtt",), report)
+        revision = digest(
+            (digest(profile_raw) + digest(raw) + digest(inv) + digest(prev or b"")).encode()
+        )
         response = {
             "enabled": True,
+            "profiles": profiles,
+            "shadow": bool(cfg and cfg["mode"] == "shadow"),
             "token": self.token,
             "revision": revision,
             "can_restore": prev is not None,
@@ -264,6 +289,7 @@ class Setup:
                     "origin": d["origin"],
                     "fields": d["traits"],
                     "selected": k not in options,
+                    "drift": drift(d) if k not in options else None,
                 }
                 for uid, (k, d) in rows.items()
             ],
@@ -271,12 +297,26 @@ class Setup:
         return response, raw, cfg, rows, prev
 
     def transact(self, body):
-        if (
-            not isinstance(body, dict)
-            or set(body) != {"action", "revision", "devices"}
-            or not isinstance(body["devices"], list)
-        ):
-            raise ValueError("invalid request")
+        if isinstance(body, dict) and body.get("action") == "create_profile":
+            from .connections import create_profile
+
+            try:
+                fd = os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError as exc:
+                raise Conflict("stale") from exc
+            try:
+                os.close(fd)
+                state, _, cfg, _, _ = self.load()
+                if not cfg or body.get("revision") != state["revision"]:
+                    raise Conflict("stale")
+                create_profile(self.path, ("mqtt",), body, shadow=cfg["mode"] != "active")
+                self.review = None
+                return self.load()[0]
+            finally:
+                self.lock.unlink(missing_ok=True)
+        remove, profile = edit_request(body)
+        if not isinstance(body["devices"], list):
+            raise TypeError("invalid devices")
         state, raw, cfg, rows, previous = self.load()
         if body["revision"] != state["revision"]:
             raise Conflict("stale")
@@ -288,10 +328,19 @@ class Setup:
         else:
             if (
                 body["action"] not in ("review", "apply")
-                or not body["devices"]
+                or not (body["devices"] or remove or profile)
                 or any(c["status"] == "error" for c in state["checks"])
             ):
                 raise ValueError("invalid plan")
+            from .adapters.mqtt import discovery
+
+            change(self.path, ("mqtt",), cfg, profile, shadow=cfg["mode"] != "active")
+            previous_topics = set(discovery(cfg))
+            for uid in remove:
+                key, _ = rows[uid]
+                if key not in cfg["devices"]:
+                    raise ValueError("unknown removal")
+                del cfg["devices"][key]
             slots = inputs(cfg)
             for item in body["devices"]:
                 if not isinstance(item, dict) or set(item) != {"id", "fields"}:
@@ -299,7 +348,8 @@ class Setup:
                 key, d = rows[item["id"]]
                 fields = item["fields"]
                 if (
-                    key in cfg["devices"]
+                    item["id"] in remove
+                    or key in cfg["devices"]
                     or not isinstance(fields, list)
                     or not set(fields) <= set(d["traits"])
                 ):
@@ -322,7 +372,31 @@ class Setup:
             plan = (body["revision"], digest(target))
             if body["action"] == "review":
                 self.review = (plan, time.monotonic() + 600)
-                return state
+                topics = set(discovery(cfg))
+                return {
+                    **state,
+                    "checks": [
+                        c
+                        for c in state["checks"]
+                        if c["id"] not in ("tls", "ha", "input_cap", "mqtt")
+                    ]
+                    + [
+                        {"id": k, "status": "ok" if v else "warning"}
+                        for k, v in checks(cfg, {}).items()
+                    ],
+                    "plan": {
+                        "added": len(body["devices"]),
+                        "removed": len(remove),
+                        "total": len(cfg["devices"]),
+                        "entities": len(topics),
+                        "retired": len(previous_topics - topics),
+                        "bindings": sum(
+                            len(d["traits"])
+                            for d in cfg["devices"].values()
+                            if d["origin"] == "st"
+                        ),
+                    },
+                }
             if not self.review or self.review[0] != plan or self.review[1] < time.monotonic():
                 raise Conflict("review_required")
         try:

@@ -1416,3 +1416,101 @@ header .diagnostics {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.profile-picker {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  margin: 10px 0;
+}
+.profile-picker select {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--rule);
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: inherit;
+  min-height: 44px;
+}
+.setup .drift {
+  color: var(--bad);
+}
+.timeline {
+  border-block: 1px solid var(--rule);
+  margin: 18px 0;
+}
+.timeline summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  font-size: 14px;
+  min-height: 48px;
+}
+.timeline summary::after {
+  content: "+";
+  margin-left: auto;
+}
+.timeline[open] summary::after {
+  content: "−";
+}
+.timeline summary svg {
+  width: 17px;
+  color: var(--accent);
+}
+.timeline > small {
+  display: block;
+  margin-bottom: 12px;
+}
+.timeline .detail span {
+  min-width: 0;
+}
+.broker,
+.broker label,
+.broker fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.broker fieldset {
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  margin-top: 14px;
+}
+.broker label {
+  font-size: 13px;
+  color: inherit;
+  font-weight: 600;
+}
+.broker input,
+.broker textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  padding: 9px 12px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  border-radius: 10px;
+  min-height: 44px;
+}
+.server-row {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 100px;
+}
+.broker input,
+.broker textarea {
+  scroll-margin-block: 96px;
+}
+.setup .detail small {
+  max-width: 31ch;
+  line-height: 1.55;
+}
+.setup .detail .pill {
+  flex-shrink: 0;
+}

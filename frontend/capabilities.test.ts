@@ -1,3 +1,4 @@
+import { changes } from "./events.ts";
 import { powerOf, overview, fieldKey, modelLabel } from "./capabilities.ts";
 import { sample, type Device, type Field } from "./status.ts";
 function equal(actual: unknown, expected: unknown) {
@@ -47,3 +48,8 @@ for (const en of [false, true]) {
   for (const d of fixtures)
     equal(new Set(d.fields.map(fieldKey)).size, d.fields.length);
 }
+const initial = sample("bridge", false);
+const next = sample("bridge", true);
+equal(changes(next, initial, 123).length, 0);
+next.connections[0].status = "offline";
+equal(changes(next, initial, 123)[0].status, "offline");

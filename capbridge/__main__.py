@@ -60,7 +60,25 @@ def main():
     provision.add_argument("journal")
     for flag in ("apply", "control", "prune", "remove"):
         provision.add_argument("--" + flag, action="store_true")
+    cleanup = commands.add_parser("cleanup")
+    cleanup.add_argument("--apply", action="store_true")
+    watch = commands.add_parser("watch")
+    watch.add_argument("output", type=Path)
+    watch.add_argument("--interval", type=int, default=0)
+    watch.add_argument("--driver")
+    watch.add_argument("--journal", type=Path)
+    watch.add_argument("--apply", action="store_true")
     opts = p.parse_args()
+    if opts.verb == "cleanup":
+        from .watch import cleanup
+
+        cleanup(Path(opts.config), opts.apply)
+        return
+    if opts.verb == "watch":
+        from .watch import watch_devices
+
+        watch_devices(opts)
+        return
     if opts.verb == "sample-inventory":
         from .guided import sample
 

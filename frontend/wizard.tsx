@@ -1,3 +1,4 @@
+import { BrokerForm } from "./broker";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -29,6 +30,8 @@ type Props = {
   close: () => void;
 };
 const labels: Record<string, [string, string]> = {
+  profiles: ["MQTT 연결 설정", "Broker profiles"],
+  directory: ["설정 폴더 쓰기 권한", "Folder permissions"],
   backup: ["이전 백업", "Previous backup"],
   config: ["설정 파일", "Configuration"],
   inventory: ["기기 목록", "Inventory"],
@@ -64,7 +67,14 @@ export function Wizard({ doc, en, name, close }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const locked = useRef(false);
   const demo = doc.demo || location.protocol === "file:";
+  const [remove, detach] = useState<string[]>([]),
+    [profile, selectProfile] = useState("");
+  const [editing, editor] = useState(false);
   const rows = db?.devices ?? [];
+  const baseline = rows.filter((d) => d.selected).length;
+  const count = choices.length + remove.length + (profile ? 1 : 0);
+  const chosenProfile = db?.profiles?.find((p) => p.name === profile);
+  const detached = rows.filter((d) => remove.includes(d.id));
   const checks = db?.checks ?? [];
   const chosen = rows.filter((d) => choices.some((c) => c.id === d.id));
   const visible = rows.filter((d) =>
@@ -97,24 +107,35 @@ export function Wizard({ doc, en, name, close }: Props) {
       const r = demo
         ? action === "load"
           ? (db ?? start)
-          : changeDemo(db!, action, choices, previous)
+          : changeDemo(db!, action, choices, previous, remove)
         : await (action === "load"
             ? setup()
-            : setup(action, db!, action === "restore" ? [] : choices));
+            : setup(
+                action,
+                db!,
+                action === "restore" ? [] : choices,
+                action === "restore" ? [] : remove,
+                action === "restore" ? "" : profile,
+              ));
       if (!r.enabled && action !== "load") throw Error("stale");
       if (action === "apply" && db) remember(db);
       set(r);
       if (action === "load") {
         choose([]);
         find("");
+        detach([]);
+        selectProfile("");
         go(0);
       } else if (action === "review") go(2);
       else {
         choose([]);
+        detach([]);
+        selectProfile("");
         go(action === "apply" ? 3 : 5);
       }
     } catch (e) {
       fail(e instanceof Error ? e.message : "invalid");
+      panel.current?.closest(".sheet")?.scrollTo(0, 0);
     } finally {
       locked.current = false;
       wait(false);
@@ -123,7 +144,45 @@ export function Wizard({ doc, en, name, close }: Props) {
   useEffect(() => {
     void run("load");
   }, []);
-  const blocked = checks.some((c) => c.status === "error");
+  useEffect(() => {
+    if (
+      demo ||
+      !db?.enabled ||
+      step !== 0 ||
+      profile ||
+      busy ||
+      error ||
+      editing ||
+      count > 0
+    )
+      return;
+    let stopped = false;
+    const timer = window.setInterval(async () => {
+      if (document.hidden || locked.current) return;
+      try {
+        const latest = await setup();
+        if (
+          !stopped &&
+          !locked.current &&
+          (latest.revision !== db.revision ||
+            latest.token !== db.token ||
+            !latest.enabled)
+        )
+          set(latest);
+      } catch {
+        if (!stopped && !locked.current) fail("refresh");
+      }
+    }, 15000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [demo, db, step, profile, busy, error, editing, count]);
+  const blocked = checks.some(
+    (c) =>
+      c.status === "error" &&
+      !(profile && ["source", "destination"].includes(c.id)),
+  );
   const canAdd = rows.some((d) => !d.selected);
   const isNew = (c: Session["checks"][number]) =>
     !bridge && c.id === "config" && c.status === "warning";
@@ -145,16 +204,82 @@ export function Wizard({ doc, en, name, close }: Props) {
           : d.fields;
     choose(fields.length ? [...others, { id: d.id, fields }] : others);
   }
+  const help: Record<string, [string, string]> = {
+    config: [
+      "설정 파일 경로와 JSON 형식을 확인하세요.",
+      "Check the configuration file and JSON format.",
+    ],
+    inventory: [
+      bridge
+        ? "watch로 SmartThings 목록을 갱신한 뒤 다시 확인하세요."
+        : "discover로 기기 목록을 만든 뒤 다시 확인하세요.",
+      bridge
+        ? "Refresh the inventory with watch and check again."
+        : "Create an inventory with discover and check again.",
+    ],
+    directory: [
+      "설정 폴더에 파일을 저장할 수 있는지 확인하세요.",
+      "Check folder write access.",
+    ],
+    profiles: [
+      "연결 설정 파일의 형식과 주소를 확인하세요.",
+      "Check broker profiles and host names.",
+    ],
+    ha: [
+      "Home Assistant 연결 주소와 인증 정보를 확인하세요.",
+      "Check Home Assistant connection settings.",
+    ],
+    tls: [
+      "브릿지 인증서와 키 파일을 확인하세요.",
+      "Check bridge certificates and key files.",
+    ],
+    input_cap: [
+      "SmartThings 입력 드라이버의 기능 ID를 확인하세요.",
+      "Check the input driver capability ID.",
+    ],
+    mqtt: [
+      "기기에 맞는 MQTT 연결을 선택하세요.",
+      "Choose the broker for your devices.",
+    ],
+    backup: [
+      "이전 백업이 현재 설정과 일치하지 않습니다.",
+      "The backup does not match the current configuration.",
+    ],
+  };
   const message =
-    error === "stale" || error === "review_required"
+    error === "refresh"
       ? t(
-          "설정이 바뀌었거나 검토 시간이 지났습니다. 다시 확인하세요.",
-          "Settings changed or the review expired. Reload before continuing.",
+          "기기 목록을 갱신하지 못했습니다. 관리 화면 연결을 확인하세요.",
+          "Inventory refresh failed. Check the dashboard connection.",
         )
-      : t(
-          "변경 사항을 확인할 수 없습니다. 설정을 다시 불러오세요.",
-          "Could not verify the result. Reload the configuration.",
-        );
+      : error === "stale" || error === "review_required"
+        ? t(
+            "설정이 바뀌었거나 검토 시간이 지났습니다. 다시 확인하세요.",
+            "Settings changed or the review expired. Reload before continuing.",
+          )
+        : t(
+            "변경 사항을 확인할 수 없습니다. 설정을 다시 불러오세요.",
+            "Could not verify the result. Reload the configuration.",
+          );
+  if (editing && db)
+    return (
+      <div className="setup">
+        <BrokerForm
+          bridge={bridge}
+          db={db}
+          demo={demo}
+          en={en}
+          finish={(updated, label) => {
+            editor(false);
+            if (updated) {
+              set(updated);
+              selectProfile(label ?? "");
+            }
+            go(0);
+          }}
+        />
+      </div>
+    );
   return (
     <div className="setup" ref={panel} aria-busy={busy}>
       {demo && (
@@ -204,7 +329,7 @@ export function Wizard({ doc, en, name, close }: Props) {
                 )
               : t(
                   "처음 설정할 때는 기기 목록에 두 브로커의 연결 정보도 입력하세요.",
-                  "For a new installation, include both MQTT endpoints in the inventory.",
+                  "Omit --inventory to set up both brokers first.",
                 )}
           </p>
         </>
@@ -238,30 +363,104 @@ export function Wizard({ doc, en, name, close }: Props) {
                   {t("다시 확인", "Recheck")}
                 </button>
               </div>
-              {checks.map((c) => (
-                <div className="detail" key={c.id}>
-                  {labels[c.id] ? t(...labels[c.id]) : name(c.id)}
-                  {isNew(c) ? (
-                    <span className="pill">
-                      <Plus />
-                      {t("새 파일", "New file")}
-                    </span>
-                  ) : (
-                    <span
-                      className={
-                        "pill " + (c.status === "ok" ? "current" : "error")
-                      }
-                    >
-                      {c.status === "ok" ? <Check /> : <AlertCircle />}
-                      {c.status === "error"
-                        ? t("수정 필요", "Error")
-                        : c.status === "warning"
-                          ? t("확인 필요", "Review")
-                          : t("정상", "OK")}
-                    </span>
-                  )}
+              {!!db.profiles?.length && (
+                <label className="profile-picker">
+                  {t("MQTT 연결 설정", "MQTT connection")}
+                  <select
+                    value={profile}
+                    onChange={(e) => selectProfile(e.target.value)}
+                  >
+                    <option value="">
+                      {t("현재 설정 유지", "Keep current settings")}
+                    </option>
+                    {db.profiles.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  {chosenProfile?.endpoints.map((ep) => (
+                    <small key={ep.role}>
+                      {name(ep.role)} · {ep.port} ·{" "}
+                      {ep.tls ? "TLS" : t("로컬", "Local")} ·{" "}
+                      {ep.auth
+                        ? t("계정 인증", "Account")
+                        : t("계정 없음", "No account")}
+                    </small>
+                  ))}
+                </label>
+              )}
+              <button
+                className="quiet"
+                disabled={busy}
+                onClick={() => {
+                  go(0);
+                  editor(true);
+                }}
+              >
+                <Plus />
+                {t("새 MQTT 연결", "New MQTT connection")}
+              </button>
+              {!!db.unsupported && (
+                <div className="notice">
+                  {t(
+                    "미지원 또는 모델 불일치",
+                    "Unsupported or conflicting models",
+                  )}{" "}
+                  · {db.unsupported}
                 </div>
-              ))}
+              )}
+              {checks
+                .filter(
+                  (c) =>
+                    !(c.id === "profiles" && c.status === "ok") &&
+                    !(
+                      profile &&
+                      [
+                        "source",
+                        "destination",
+                        "mqtt",
+                        "source_network",
+                        "destination_network",
+                      ].includes(c.id)
+                    ),
+                )
+                .map((c) => (
+                  <div className="detail" key={c.id}>
+                    <div>
+                      {labels[c.id] ? t(...labels[c.id]) : name(c.id)}
+                      {c.status !== "ok" && !isNew(c) && (
+                        <small>
+                          {help[c.id]
+                            ? t(...help[c.id])
+                            : t(
+                                "브로커 주소와 계정, 인증서를 확인하세요.",
+                                "Check broker address, account and certificate.",
+                              )}
+                        </small>
+                      )}
+                    </div>
+                    {isNew(c) ? (
+                      <span className="pill">
+                        <Plus />
+                        {t("새 파일", "New file")}
+                      </span>
+                    ) : (
+                      <span
+                        className={
+                          "pill " + (c.status === "ok" ? "current" : "error")
+                        }
+                      >
+                        {c.status === "ok" ? <Check /> : <AlertCircle />}
+                        {c.status === "error"
+                          ? t("수정 필요", "Error")
+                          : c.status === "warning"
+                            ? t("확인 필요", "Review")
+                            : t("정상", "OK")}
+                      </span>
+                    )}
+                  </div>
+                ))}
               <p>
                 {t(
                   "설정 파일과 기기 목록을 검사합니다. 실제 수신 여부는 연결 진단에서 확인하세요.",
@@ -280,7 +479,7 @@ export function Wizard({ doc, en, name, close }: Props) {
                 <b>{t("추가할 수 있는 기기", "Available devices")}</b>
                 <strong>{rows.filter((d) => !d.selected).length}</strong>
               </div>
-              {!canAdd && (
+              {!canAdd && baseline === 0 && (
                 <p>
                   {t(
                     "추가할 기기가 없습니다. 기기 목록을 갱신하고 다시 확인하세요.",
@@ -312,10 +511,18 @@ export function Wizard({ doc, en, name, close }: Props) {
                       "Choose the fields to share. New devices have controls disabled.",
                     )
                   : t(
-                      "선택한 기기의 상태와 측정값을 받습니다. 전원이나 데이터 전송 주기는 바뀌지 않습니다.",
+                      "새 기기는 상태와 측정값만 받습니다. 전원과 전송 주기는 그대로 유지됩니다.",
                       "Receive readings only. Power and reporting intervals stay unchanged.",
                     )}
               </p>
+              {baseline > 0 && (
+                <small>
+                  {t(
+                    "체크를 해제하면 연동을 끊을 기기로 표시됩니다.",
+                    "Uncheck a registered device to unlink it.",
+                  )}
+                </small>
+              )}
               {!visible.length && (
                 <p>{t("검색 결과가 없습니다.", "No matches.")}</p>
               )}
@@ -326,16 +533,40 @@ export function Wizard({ doc, en, name, close }: Props) {
                     <label>
                       <input
                         type="checkbox"
-                        disabled={d.selected}
-                        checked={d.selected || !!current}
-                        onChange={() => toggle(d)}
+                        disabled={busy}
+                        checked={
+                          d.selected ? !remove.includes(d.id) : !!current
+                        }
+                        onChange={() =>
+                          d.selected
+                            ? detach(
+                                remove.includes(d.id)
+                                  ? remove.filter((x) => x !== d.id)
+                                  : [...remove, d.id],
+                              )
+                            : toggle(d)
+                        }
                       />
                       <span>
                         <b>{d.name}</b>
-                        <small>{source(d)}</small>
+                        <small>
+                          {source(d)}
+                          {d.firmware ? " · " + d.firmware : ""}
+                        </small>
+                        {d.drift && (
+                          <small className="drift">
+                            {d.drift === "changed"
+                              ? t("기기 정보 변경", "Details changed")
+                              : t("최근 목록에 없음", "Missing from inventory")}
+                          </small>
+                        )}
                       </span>
                       {d.selected ? (
-                        <small>{t("등록됨", "Added")}</small>
+                        <small>
+                          {remove.includes(d.id)
+                            ? t("해제 예정", "Remove")
+                            : t("등록됨", "Added")}
+                        </small>
                       ) : current ? (
                         <CheckCircle2 />
                       ) : (
@@ -372,11 +603,64 @@ export function Wizard({ doc, en, name, close }: Props) {
             <>
               <h3>
                 <FileCheck2 />
-                {t("추가할 기기", "Devices to add")} · {chosen.length}
+                {t("저장할 변경 사항", "Changes to save")} · {count}
               </h3>
+              {profile && (
+                <div className="review-item">
+                  <b>MQTT · {profile}</b>
+                  <small>
+                    {t(
+                      "저장한 연결 정보와 인증 설정을 함께 적용합니다.",
+                      "Use this profile and its credentials.",
+                    )}
+                  </small>
+                </div>
+              )}
+              {detached.map((d) => (
+                <div key={d.id} className="review-item">
+                  <b className="drift">
+                    {t("연동 해제", "Unlink")} · {d.name}
+                  </b>
+                  <small>{source(d)}</small>
+                </div>
+              ))}
+              {db.plan && (
+                <div className="summary-line">
+                  <b>
+                    {t("저장 후 기기 수", "Devices")} {db.plan.total}
+                  </b>
+                  <span>
+                    {t("HA 엔티티", "HA entities")} {db.plan.entities}
+                  </span>
+                </div>
+              )}
+              {db.plan?.bindings != null && db.plan.bindings > 0 && (
+                <small>
+                  {t(
+                    "SmartThings에서 받을 항목",
+                    "Incoming SmartThings fields",
+                  )}{" "}
+                  · {db.plan.bindings}
+                </small>
+              )}
+              {detached.length > 0 && (
+                <p>
+                  {bridge
+                    ? t(
+                        "저장 후 규칙과 HA 엔티티 정리 내역을 확인하세요.",
+                        "Review rules and HA cleanup after saving.",
+                      )
+                    : t(
+                        "다음 저장 전에 cleanup으로 HA 정리 대상을 확인하세요.",
+                        "Run cleanup before the next save to review retired HA entities.",
+                      )}
+                </p>
+              )}
               {chosen.map((d) => (
                 <div className="review-item" key={d.id}>
-                  <b>{d.name}</b>
+                  <b>
+                    {t("추가", "Add")} · {d.name}
+                  </b>
                   <small>{source(d)}</small>
                   <span>
                     {choices
@@ -403,8 +687,8 @@ export function Wizard({ doc, en, name, close }: Props) {
                       "This creates a new file. Undoing the first save removes it.",
                     )
                   : t(
-                      "기존 설정을 백업한 뒤 새 기기를 추가합니다. 이미 등록된 기기와 제어 권한은 그대로 유지됩니다.",
-                      "The current configuration will be backed up. Existing devices and permissions stay unchanged.",
+                      "저장하기 전에 기존 설정을 백업합니다. 실제 기기 전원은 바뀌지 않습니다.",
+                      "The current configuration will be backed up. Device power will not change.",
                     )}
               </p>
               {db.can_restore && (
@@ -428,11 +712,11 @@ export function Wizard({ doc, en, name, close }: Props) {
               </h3>
               <p>
                 {t(
-                  "마지막으로 추가한 기기를 목록에서 제거합니다. 기기 전원은 바뀌지 않습니다." +
+                  "마지막으로 저장한 변경 사항을 취소합니다. 기기 전원은 바뀌지 않습니다." +
                     (!bridge && !demo
                       ? " 처음 만든 설정 파일은 삭제될 수 있습니다."
                       : ""),
-                  "This removes the latest additions. Device power will not change." +
+                  "This undoes the last save. Device power will not change." +
                     (!bridge && !demo
                       ? " Undoing a first save may remove the new file."
                       : ""),
@@ -474,7 +758,9 @@ export function Wizard({ doc, en, name, close }: Props) {
               : step !== 5 && (
                   <button
                     disabled={busy}
-                    onClick={() => go(step === 4 ? 0 : step - 1)}
+                    onClick={() =>
+                      go(step === 4 || !rows.length ? 0 : step - 1)
+                    }
                   >
                     <ArrowLeft />
                     {step === 4 ? t("취소", "Cancel") : t("이전", "Back")}
@@ -485,12 +771,14 @@ export function Wizard({ doc, en, name, close }: Props) {
               disabled={
                 busy ||
                 !!error ||
-                (step === 0 && (blocked || !canAdd)) ||
-                (step === 1 && !choices.length)
+                (step === 0 && (blocked || (!rows.length && !profile))) ||
+                (step === 1 && !count)
               }
               onClick={() => {
-                if (step === 0) go(1);
-                else if (step === 1) run("review");
+                if (step === 0) {
+                  if (!rows.length && profile) run("review");
+                  else go(1);
+                } else if (step === 1) run("review");
                 else if (step === 2) run("apply");
                 else if (step === 4) run("restore");
                 else close();
@@ -499,8 +787,10 @@ export function Wizard({ doc, en, name, close }: Props) {
               {busy
                 ? t("확인 중", "Checking")
                 : [
-                    t("기기 선택", "Choose devices"),
-                    t("검토", "Review") + " (" + choices.length + ")",
+                    !rows.length && profile
+                      ? t("연결 검토", "Review connection")
+                      : t("기기 선택", "Choose devices"),
+                    t("검토", "Review") + " (" + count + ")",
                     t("설정 저장", "Save"),
                     t("완료", "Done"),
                     t("되돌리기", "Restore"),
