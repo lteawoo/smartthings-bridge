@@ -1581,3 +1581,25 @@ header .diagnostics {
 .report-help code {
   margin-top: 6px;
 }
+
+.receipt-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--accent);
+  background: var(--soft);
+  padding: 14px;
+  margin: 12px 0;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.receipt-bar small {
+  display: block;
+  font-size: 12px;
+}
+.receipt-bar strong {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-size: 13px;
+}

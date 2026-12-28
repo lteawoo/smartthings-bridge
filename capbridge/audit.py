@@ -87,12 +87,29 @@ def observation(cfg):
             "denied": denied or 0,
             "boots": boots or 0,
         }
+        # Arrival times and event times are different clocks. Measure only
+        # intervals between observed arrivals, without assuming a report rate.
         rows = db.execute(
-            "SELECT id,k,count(*),min(at),max(at) FROM evidence GROUP BY id,k"
-        ).fetchall()
+            """WITH arrivals AS (
+                SELECT id, k, at, seen,
+                       seen - lag(seen) OVER (PARTITION BY id,k ORDER BY seen,rowid) AS gap
+                FROM evidence
+            )
+            SELECT id,k,count(*),min(at),max(at),max(seen),avg(gap),max(gap)
+            FROM arrivals GROUP BY id,k ORDER BY id,k"""
+        )
         summary["events"] = [
-            {"alias": i, "trait": k, "count": n, "first": a, "last": b}
-            for i, k, n, a, b in rows
+            {
+                "alias": i,
+                "trait": k,
+                "count": n,
+                "first": a,
+                "last": b,
+                "last_received": seen,
+                "mean_gap_seconds": mean,
+                "max_gap_seconds": maximum,
+            }
+            for i, k, n, a, b, seen, mean, maximum in rows
         ]
         return summary
 

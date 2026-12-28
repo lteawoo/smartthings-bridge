@@ -1,5 +1,6 @@
 """Inspect staged bytes without printing file contents."""
 
+import hashlib
 import re
 import subprocess
 from pathlib import PurePosixPath
@@ -23,7 +24,16 @@ def main():
     files = git("ls-files", "-z").decode().rstrip("\0").split("\0")
     if files == [""]:
         raise SystemExit("No tracked files to check")
+    # Reviewed screenshots from the offline dashboard fixture only.
+    previews = {
+        "docs/en/dashboard.png": "2ced85b840ed6e553c4eee702994b34ee4cc1f351efcdffb4352d571a3d918c3",
+        "docs/ko/dashboard.png": "d98161d5aa531c865334a9ba72c70e2f7e74f372194ea26cecb16c2e16c88b3b",
+    }
     for name in files:
+        if name in previews:
+            if hashlib.sha256(git("show", ":" + name)).hexdigest() != previews[name]:
+                problems.append(name)
+            continue
         p = PurePosixPath(name)
         if name not in {
             ".gitignore",
