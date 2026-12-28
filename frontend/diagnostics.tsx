@@ -1,3 +1,4 @@
+import { fieldKey } from "./capabilities";
 import { safeReport } from "./setup";
 import { Download, ListChecks } from "lucide-react";
 import { useState } from "react";
@@ -18,14 +19,14 @@ import {
 const counters: Record<string, [string, string]> = {
   check_errors: ["점검 오류", "Check errors"],
   denied: ["거부된 요청", "Rejected requests"],
-  counter_drops: ["누적량 감소", "Counter decreases"],
-  accepted: ["받은 측정값", "Readings received"],
+  counter_drops: ["누적값 역행", "Counter decreases"],
+  accepted: ["수신한 값", "Readings received"],
   ignored: ["건너뛴 메시지", "Messages skipped"],
   malformed: ["형식 오류", "Invalid messages"],
   old: ["오래되거나 중복된 값", "Old or duplicate"],
   output_error: ["전송 오류", "Delivery errors"],
   model_conflict: ["모델 불일치", "Model mismatches"],
-  unclassified_energy: ["확인되지 않은 전력량", "Unclassified readings"],
+  unclassified_energy: ["미분류 전력량 데이터", "Unclassified readings"],
 };
 type Props = {
   doc: Snapshot;
@@ -85,7 +86,7 @@ export function Diagnostics({
           "The reported model differs from the configured model.",
         )
       : issue?.status === "stale"
-        ? name(issue.id) +
+        ? name(fieldKey(issue)) +
           " · " +
           t("마지막 수신 ", "Last received ") +
           age(issue) +
@@ -96,7 +97,7 @@ export function Diagnostics({
               "Check the connections first.",
             )
           : issue?.status === "waiting"
-            ? name(issue.id) +
+            ? name(fieldKey(issue)) +
               t(" 값을 아직 받지 못했습니다.", " has not reported yet.")
             : issue?.status === "error"
               ? t(
@@ -131,7 +132,7 @@ export function Diagnostics({
                       )
                     : c.id === "ha"
                       ? t(
-                          "HA 연결 주소와 인증을 확인하세요.",
+                          "Home Assistant 주소와 인증 정보를 확인하세요.",
                           "Check HA address and credentials.",
                         )
                       : t(
@@ -149,7 +150,7 @@ export function Diagnostics({
             label={t("동작 모드", "Mode")}
             value={
               doc.mode === "shadow"
-                ? t("관찰 전용", "Monitor only")
+                ? t("모니터링 전용", "Monitor only")
                 : doc.mode === "active"
                   ? t("운영", "Active")
                   : "—"
@@ -158,7 +159,7 @@ export function Diagnostics({
         )}
         <h3>
           <Activity />
-          {t("수집기 실행 이후", "Since startup")}
+          {t("실행 후 누적 통계", "Since startup")}
         </h3>
         {Object.entries(doc.counts ?? {})
           .filter(([k]) => counters[k])
@@ -217,7 +218,7 @@ export function Diagnostics({
               />
               <small>
                 {t(
-                  "¹ 제어는 펌웨어 1.01.24에서만 실험적으로 지원하며 기본값은 꺼짐입니다. 이 화면에서는 전원을 바꿀 수 없습니다.",
+                  "¹ 펌웨어 1.01.24에서만 제어 기능을 시험할 수 있습니다. 기본 설정에서는 꺼져 있으며 이 화면에서는 전원을 조작할 수 없습니다.",
                   "¹ Experimental controls require firmware 1.01.24 and are off by default. This dashboard cannot switch power.",
                 )}
               </small>
@@ -257,33 +258,36 @@ export function Diagnostics({
     );
   }
   const m = d.meter;
+  const previewable = bridge || (d.ttl != null && !!m);
   const valid = /^\d+$/.test(ttl) && +ttl >= 30 && +ttl <= 86400;
   return (
     <>
-      <div className="panels">
-        {[t("상태", "Status"), t("설정 미리보기", "Preview")].map((x, i) => (
-          <button
-            key={i}
-            onClick={() => setReview(!!i)}
-            aria-pressed={review === !!i}
-          >
-            {i ? <SlidersHorizontal /> : <Activity />}
-            {x}
-          </button>
-        ))}
-      </div>
-      {review ? (
+      {previewable && (
+        <div className="panels">
+          {[t("상태", "Status"), t("설정 미리보기", "Preview")].map((x, i) => (
+            <button
+              key={i}
+              onClick={() => setReview(!!i)}
+              aria-pressed={review === !!i}
+            >
+              {i ? <SlidersHorizontal /> : <Activity />}
+              {x}
+            </button>
+          ))}
+        </div>
+      )}
+      {previewable && review ? (
         <div className="plan">
           <small>
             <ShieldCheck />
             {t(
-              "미리보기에서 바꾼 설정은 저장되지 않습니다.",
+              "여기서 바꾼 값은 저장되지 않습니다.",
               "Preview only. No changes are saved.",
             )}
           </small>
           {bridge ? (
             <>
-              <h3>{t("전달할 항목", "Fields to share")}</h3>
+              <h3>{t("공유할 정보", "Fields to share")}</h3>
               {d.fields.map((f) => (
                 <label className="detail" key={f.id}>
                   <input
@@ -297,10 +301,10 @@ export function Diagnostics({
                       )
                     }
                   />
-                  {name(f.id)}
+                  {name(fieldKey(f))}
                 </label>
               ))}
-              <Row label={t("연결된 플랫폼", "Source")} value={source} />
+              <Row label={t("연결 서비스", "Source")} value={source} />
               <Row
                 label={t("선택한 항목", "Selected")}
                 value={selection.map(name).join(", ") || t("없음", "None")}
@@ -341,18 +345,18 @@ export function Diagnostics({
                     value={seconds(+ttl)}
                   />
                   <Row
-                    label={t("가장 길었던 수신 간격", "Longest interval")}
+                    label={t("최장 수신 간격", "Longest interval")}
                     value={seconds(m?.max_s)}
                   />
                   {m?.max_s != null && (
                     <small>
                       {m.max_s >= +ttl
                         ? t(
-                            "이 기준이면 가장 긴 공백은 수신 지연으로 표시됩니다.",
+                            "이 기준을 적용하면 일부 데이터는 지연으로 표시됩니다.",
                             "The longest gap would be flagged.",
                           )
                         : t(
-                            "지금까지 가장 긴 수신 간격도 이 기준 안에 들어옵니다.",
+                            "지금까지는 이 기준을 넘긴 적이 없습니다.",
                             "This limit exceeds the longest recorded interval.",
                           )}
                     </small>
@@ -364,12 +368,6 @@ export function Diagnostics({
                 value={d.model?.replace("_", "-")}
               />
               <Row label={t("펌웨어", "Firmware")} value={d.firmware} />
-              <small>
-                {t(
-                  "여기서는 수신 지연 기준만 미리 확인할 수 있습니다.",
-                  "This is a preview of the delay threshold.",
-                )}
-              </small>
             </>
           )}
         </div>
@@ -382,9 +380,9 @@ export function Diagnostics({
             </div>
           )}
           {d.fields.map((f) => (
-            <div className="detail" key={f.id}>
+            <div className="detail" key={fieldKey(f)}>
               <div>
-                {name(f.id)}
+                {name(fieldKey(f))}
                 <small>{age(f)}</small>
               </div>
               <b>
@@ -398,12 +396,12 @@ export function Diagnostics({
           {bridge ? (
             <>
               <h3>{t("연동 설정", "Integration")}</h3>
-              <Row label={t("연결된 플랫폼", "Source")} value={source} />
+              <Row label={t("연결 서비스", "Source")} value={source} />
               <Row
-                label={t("브릿지에서 제어 가능", "Controllable through bridge")}
+                label={t("제어 권한", "Controllable through bridge")}
                 value={
                   d.protected
-                    ? t("보호된 기기", "Protected")
+                    ? t("제한됨", "Restricted")
                     : d.fields
                         .filter((f) => f.writable)
                         .map((f) => name(f.id))
@@ -413,44 +411,48 @@ export function Diagnostics({
             </>
           ) : (
             <>
-              <h3>{t("전력 수신 간격", "Power reports")}</h3>
-              <Row
-                label={t("수신 지연 기준", "Stale after")}
-                value={seconds(d.ttl)}
-              />
-              <Row
-                label={t("최장 간격", "Longest gap")}
-                value={seconds(m?.max_s)}
-              />
-              <Row
-                label={t("수신 간격 상위 5% 기준", "95th percentile")}
-                value={seconds(m?.p95_s)}
-              />
-              <h3>{t("추정 사용량", "Estimated energy")}</h3>
-              <Row
-                label={t("수집기 실행 이후", "Since startup")}
-                value={
-                  m?.estimated_kwh == null
-                    ? "—"
-                    : m.estimated_kwh.toLocaleString(undefined, {
-                        maximumFractionDigits: 6,
-                      }) + " kWh"
-                }
-              />
-              <Row
-                label={t("계산에 포함한 시간", "Time included")}
-                value={seconds(m?.covered_s)}
-              />
-              <Row
-                label={t("제외한 공백", "Gaps excluded")}
-                value={seconds(m?.skipped_s)}
-              />
-              <small>
-                {t(
-                  "소비전력으로 계산한 추정치입니다. 플러그의 누적 전력량과 다를 수 있습니다.",
-                  "Calculated from power readings. The plug’s energy counter may differ.",
-                )}
-              </small>
+              {m && (
+                <>
+                  <h3>{t("데이터 수신 간격", "Report intervals")}</h3>
+                  <Row
+                    label={t("수신 지연 기준", "Stale after")}
+                    value={seconds(d.ttl)}
+                  />
+                  <Row
+                    label={t("최장 간격", "Longest gap")}
+                    value={seconds(m?.max_s)}
+                  />
+                  <Row
+                    label={t("수신 간격 (95백분위)", "95th percentile")}
+                    value={seconds(m?.p95_s)}
+                  />
+                  <h3>{t("추정 사용량", "Estimated energy")}</h3>
+                  <Row
+                    label={t("수집 시작 후", "Since startup")}
+                    value={
+                      m?.estimated_kwh == null
+                        ? "—"
+                        : m.estimated_kwh.toLocaleString(undefined, {
+                            maximumFractionDigits: 6,
+                          }) + " kWh"
+                    }
+                  />
+                  <Row
+                    label={t("계산에 포함한 시간", "Time included")}
+                    value={seconds(m?.covered_s)}
+                  />
+                  <Row
+                    label={t("계산에서 제외한 시간", "Gaps excluded")}
+                    value={seconds(m?.skipped_s)}
+                  />
+                  <small>
+                    {t(
+                      "소비전력으로 계산한 추정치입니다. 기기의 누적 전력량과 다를 수 있습니다.",
+                      "Calculated from power readings. The plug’s energy counter may differ.",
+                    )}
+                  </small>
+                </>
+              )}
             </>
           )}
         </>

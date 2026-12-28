@@ -1,3 +1,11 @@
+import {
+  kindLabel,
+  modelLabel,
+  powerOf,
+  overview,
+  fieldKey,
+} from "./capabilities";
+import { ToggleLeft, Cable, Gauge } from "lucide-react";
 import { Wizard } from "./wizard";
 import { Settings2 } from "lucide-react";
 import { Diagnostics } from "./diagnostics";
@@ -49,6 +57,7 @@ import {
 import { Button } from "./button";
 import {
   sample,
+  exampleName,
   state,
   loadStatus,
   type Status,
@@ -95,8 +104,8 @@ const labels: Record<string, string[]> = {
   hub: ["SmartThings 허브", "SmartThings hub"],
   ha: ["Home Assistant", "Home Assistant"],
   mqtt: ["MQTT", "MQTT"],
-  source: ["기기 MQTT", "Device MQTT"],
-  destination: ["HA MQTT", "HA MQTT"],
+  source: ["기기 브로커", "Device broker"],
+  destination: ["연동 브로커", "Destination broker"],
 };
 const titles = { bridge: "SmartThings Bridge", dawon: "Dawon2MQTT" };
 function App() {
@@ -128,7 +137,18 @@ function App() {
   });
   const doc = preview ? sample(product, en) : api.data;
   const ko = (a: string, b: string) => (en ? b : a);
-  const name = (key: string) => labels[key]?.[+en] ?? key;
+  const name = (key: string): string => {
+    const [channel, field] = key.split(":");
+    return field
+      ? (en
+          ? "Channel " + channel
+          : /^\d+$/.test(channel)
+            ? channel + "번"
+            : channel) +
+          " · " +
+          name(field)
+      : (labels[key]?.[+en] ?? key);
+  };
   const dark = reverse;
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "ko";
@@ -155,13 +175,16 @@ function App() {
       </main>
     );
   const b = doc.product === "bridge",
-    devices = doc.devices,
+    devices =
+      doc.demo && !preview
+        ? doc.devices.map((d) => ({ ...d, name: exampleName(d.name, en) }))
+        : doc.devices,
     all = devices.length,
     good = devices.filter((d) => state(d) === "current").length;
   const list = devices.filter(
     (d) =>
       (filter === 0 || (filter === 1) === (state(d) === "current")) &&
-      [d.name, d.model]
+      [d.name, d.model, b ? "" : kindLabel(d, en)]
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -173,17 +196,9 @@ function App() {
   const count = all - good,
     chosen = devices.find((d) => d.id === id),
     connections = doc.connections;
-  const sum = devices
-    .flatMap((d) => d.fields)
-    .filter(
-      (f) =>
-        f.id === "power" &&
-        f.status === "current" &&
-        typeof f.value === "number",
-    );
-  const total = sum.length
-    ? sum.reduce((a, f) => a + Number(f.value), 0).toFixed(1)
-    : "—";
+  const metered = devices.map(powerOf).filter((n) => n !== undefined);
+  const sum = metered.filter((n): n is number => typeof n === "number");
+  const total = sum.length ? sum.reduce((a, n) => a + n, 0).toFixed(1) : "—";
   const stat = (s: Status) => statuses[s][+en];
   const age = (f?: Field) => {
     if (f?.at == null || !doc.updated_at) return "—";
@@ -193,6 +208,7 @@ function App() {
         (doc.demo && !doc.stale ? doc.updated_at : Date.now() / 1000) - f.at,
       ),
     );
+    if (seconds === 0) return ko("방금", "Just now");
     return seconds < 60
       ? seconds + ko("초 전", "s ago")
       : seconds < 3600
@@ -213,6 +229,13 @@ function App() {
               open: "열림",
               active: "감지",
               inactive: "미감지",
+              opening: "열리는 중",
+              closing: "닫히는 중",
+              "partially open": "일부 열림",
+              pushed: "누름",
+              held: "길게 누름",
+              double: "두 번 누름",
+              unknown: "알 수 없음",
             }) as Record<string, string>
       )[raw.toLowerCase()] ?? raw + (f.unit ? " " + f.unit : "")
     );
@@ -234,6 +257,9 @@ function App() {
     );
   }
   function symbol(d: Device) {
+    if (d.kind === "strip") return Cable;
+    if (d.kind === "switch") return ToggleLeft;
+    if (d.kind === "meter") return Gauge;
     const key = d.fields[0]?.id;
     return preview
       ? (b
@@ -286,7 +312,7 @@ function App() {
     <button
       className="route"
       onClick={(e) => inspect(e)}
-      aria-label={ko("연결 상태 상세", "Connection details")}
+      aria-label={ko("연결 상태 보기", "Connection details")}
     >
       {flow.map((k, i) => {
         const Icon =
@@ -428,7 +454,7 @@ function App() {
           <h1>
             {b
               ? ko("연결 상태", "Connections")
-              : ko("전력 현황", "Power overview")}
+              : ko("기기 현황", "Device overview")}
           </h1>
           {preview && (
             <select
@@ -450,8 +476,9 @@ function App() {
             {doc.demo && (
               <span className="compact-demo">{ko("데모 · ", "Demo · ")}</span>
             )}
-            {ko("마지막 갱신", "Updated")}
-            {" · "}
+            <span className={doc.demo ? "time-label" : ""}>
+              {ko("업데이트", "Updated")} ·{" "}
+            </span>
             {doc.updated_at
               ? new Date(doc.updated_at * 1000).toLocaleTimeString("en-GB")
               : "—"}
@@ -460,17 +487,17 @@ function App() {
         <div className="board">
           <aside>
             {b && path}
-            {!b && (
+            {!b && metered.length > 0 && (
               <div className="focus">
-                <small>{ko("현재 소비전력", "Total power")}</small>
+                <small>{ko("소비전력 합계", "Total power")}</small>
                 <div className="figure">
                   {total}
                   <span> W</span>
                 </div>
                 <small>
                   {ko(
-                    all + "대 중 " + sum.length + "대 집계",
-                    sum.length + " of " + all + " reporting",
+                    "계측 기기 " + sum.length + "/" + metered.length + "대",
+                    sum.length + "/" + metered.length + " meters",
                   )}
                 </small>
               </div>
@@ -540,10 +567,8 @@ function App() {
             <div className="inventory">
               <div className="line headings">
                 <span>{ko("기기 이름", "Name")}</span>
-                <span>{b ? ko("속성", "Attribute") : ko("모델", "Model")}</span>
-                <span>
-                  {b ? ko("측정값", "Value") : ko("소비전력", "Power")}
-                </span>
+                <span>{b ? ko("항목", "Attribute") : ko("모델", "Model")}</span>
+                <span>{ko("현재 값", "Value")}</span>
                 <span>{ko("상태", "Status")}</span>
                 <span>{ko("마지막 수신", "Last report")}</span>
               </div>
@@ -564,21 +589,19 @@ function App() {
                       <b>{d.name}</b>
                     </span>
                     <span className="attr">
-                      {b
-                        ? name(f?.id ?? "—")
-                        : (d.model?.replace("_", "-") ?? "—")}
+                      {b ? name(f?.id ?? "—") : modelLabel(d, en)}
                     </span>
                     <strong>
                       {b && f?.status === "current" && f.value == null
                         ? ko("수신됨", "Received")
-                        : reading(
-                            b ? f : d.fields.find((x) => x.id === "power"),
-                          )}
+                        : b
+                          ? reading(f)
+                          : overview(d, en, reading)}
                     </strong>
                     {badge(state(d))}
                     <small>
                       {!b && state(d) !== "current"
-                        ? name(f?.id ?? "") + " · "
+                        ? (f ? name(fieldKey(f)) : "") + " · "
                         : ""}
                       {age(f)}
                     </small>
@@ -654,7 +677,7 @@ function App() {
                 : (chosen?.name ?? ko("연결 진단", "Diagnostics"))}
             </Dialog.Title>
             <Dialog.Description>
-              {chosen?.model?.replace("_", "-") ?? titles[doc.product]} ·{" "}
+              {chosen && !b ? modelLabel(chosen, en) : titles[doc.product]} ·{" "}
               {wizard
                 ? ko("로컬 설정", "Local settings")
                 : ko("읽기 전용", "Read only")}
@@ -681,7 +704,10 @@ function App() {
               />
             ) : id && !chosen ? (
               <small>
-                {ko("기기 목록이 바뀌었습니다.", "Device no longer available.")}
+                {ko(
+                  "이 기기는 더 이상 목록에 없습니다.",
+                  "Device no longer available.",
+                )}
               </small>
             ) : (
               <Diagnostics

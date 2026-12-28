@@ -102,6 +102,15 @@ export function fixture(product: Product, en: boolean): Session {
         fields: ["relay", "power", "voltage", "current", "factor"],
         selected: false,
       }));
+  if (!b)
+    demo.push({
+      id: "exampleSwitch",
+      name: en ? "Entry switch" : "현관 스위치",
+      model: en ? "2 channels · Example" : "2구 · 예시",
+      origin: "mqtt",
+      selected: false,
+      fields: ["1:relay", "2:relay"],
+    });
   return {
     enabled: true,
     token: "",

@@ -18,7 +18,7 @@ The four remaining devices supply Home Assistant traits for Edge mirrors.
 ## Open the dashboard
 
 The dashboard shows when each device last reported and which connections need attention.
-The demo includes a plug drawing 0 W, a delayed humidity reading and a light that has yet to report its brightness.
+The demo includes a plug drawing 0 W, a delayed humidity reading and a light that has yet to report its brightness. Open **Diagnostics** to inspect connections and supported fields.
 
 If you installed a wheel with the dashboard bundled, run `capbridge dashboard --demo`.
 For a fresh source checkout, build the dashboard first with Node 24 and pnpm 11.
@@ -56,7 +56,7 @@ The connection status indicates whether the dashboard is waiting for a report or
 
 ## Guided setup
 
-Stop the demo server first. Use a new directory and the trusted frontend build from above.
+Stop the demo and run these commands from the repository root using the trusted frontend build from above. The first command creates `setup-lab`.
 Omit `--ui-dir frontend/dist` if your package includes the dashboard.
 
 ```sh
@@ -65,7 +65,7 @@ capbridge sample-inventory setup-lab/inventory.json
 capbridge dashboard --setup-config setup-lab/config.json --inventory setup-lab/inventory.json --ui-dir frontend/dist
 ```
 
-Open [the dashboard](http://127.0.0.1:8765). Select the study sensor and choose humidity.
+Open **Device setup** on [the dashboard](http://127.0.0.1:8765/). Select `Study sensor` and deselect temperature to share humidity only.
 Review the selection and save within ten minutes. Check the new entry under `devices`
 in `setup-lab/config.json`. Restore to return to the original file. Only the latest save
 can be undone, and only while the saved file is unchanged. Existing mappings stay locked.

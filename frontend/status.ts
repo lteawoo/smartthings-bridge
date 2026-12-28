@@ -2,6 +2,7 @@ export type Status =
   "current" | "stale" | "offline" | "disabled" | "error" | "waiting";
 export type Field = {
   id: string;
+  channel?: string;
   status: Status;
   unit: string | null;
   value: string | number | null;
@@ -13,6 +14,8 @@ export type Device = {
   name: string;
   model: string | null;
   fields: Field[];
+  kind?: string;
+  simulated?: boolean;
   origin?: string;
   protected?: boolean;
   firmware?: string | null;
@@ -76,7 +79,7 @@ const sockets = [
 export function sample(product: Product, en: boolean): Snapshot {
   const b = product === "bridge",
     now = Date.UTC(2026, 0, 1, 5, 32, 10) / 1000;
-  const devices = (b ? names : sockets).map((n, i) => {
+  const devices: Device[] = (b ? names : sockets).map((n, i) => {
     const age = [4, 12, 973, 22, 8, 31, 9, 14][i];
     const measure = (
       id: string,
@@ -112,6 +115,7 @@ export function sample(product: Product, en: boolean): Snapshot {
       ...(b
         ? { origin: i === 5 ? "ha" : "st", protected: i === 0 }
         : {
+            kind: "plug",
             firmware: i % 2 ? "1.01.24" : "2.01.58",
             ttl: 600,
             meter: {
@@ -142,6 +146,42 @@ export function sample(product: Product, en: boolean): Snapshot {
           ],
     };
   });
+  if (!b) {
+    const reading = (
+      id: string,
+      value: string | number,
+      unit: string | null,
+      channel?: string,
+    ): Field => ({ id, value, unit, channel, status: "current", at: now - 7 });
+    const relay = (i: number) =>
+      reading("relay", i % 2 === 1 ? "ON" : "OFF", null, String(i));
+    const example = (
+      kind: string,
+      ko: string,
+      english: string,
+      fields: Field[],
+    ): Device => ({
+      id: "demo_" + kind,
+      kind,
+      simulated: true,
+      name: en ? english : ko,
+      fields,
+      model: null,
+    });
+    devices.push(
+      example("strip", "책상 멀티탭", "Desk strip", [
+        reading("power", 21.2, "W"),
+        ...[1, 2, 3, 4].map(relay),
+      ]),
+      example("switch", "복도 스위치", "Hall switch", [relay(1), relay(2)]),
+      example("meter", "창고 전력계", "Storage meter", [
+        reading("power", 8.6, "W"),
+        reading("voltage", 221, "V"),
+        reading("current", 0.04, "A"),
+        reading("factor", 97, "%"),
+      ]),
+    );
+  }
   return {
     schema: 1,
     product,
@@ -191,3 +231,15 @@ export async function loadStatus({
     throw Error("schema");
   return v;
 }
+const examples = new Map([
+  ["Desk outlet", "책상 콘센트"],
+  ["Reading lamp", "독서등"],
+  ["Climate sensor", "온습도계"],
+  ["Plug 1", "플러그 1"],
+  ["Plug 2", "플러그 2"],
+  ["Power strip", "책상 멀티탭"],
+  ["Wall switch", "복도 스위치"],
+  ["Power meter", "창고 전력계"],
+]);
+export const exampleName = (name: string, en: boolean) =>
+  en ? name : (examples.get(name) ?? name);
