@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from ..model import KEY, validate
+from ..model import KEY, mirror_name, status_switch, validate
 from .smartthings import TRAITS
 
 
@@ -44,9 +44,24 @@ def layout_key(d):
     return d.get("kind", "device") + ":" + ":".join(sorted(d["traits"]))
 
 
+def outlet_mode(device):
+    if status_switch(device):
+        return "status"
+    if device["entities"].get("switch", "").startswith("switch.") and (
+        "power" in device["traits"] or "energy" in device["traits"]
+    ):
+        return "metered"
+    return ""
+
+
 def manifest(cfg):
     return [
-        {"id": i, "name": d["name"], "layout": layout_key(d)}
+        {
+            "id": i,
+            "name": mirror_name(d),
+            "layout": layout_key(d),
+            "outlet": outlet_mode(d),
+        }
         for i, d in cfg["devices"].items()
         if d["origin"] == "ha"
     ]
@@ -93,6 +108,7 @@ def generate(cfg, target, ca):
         "nodes": [],
         "features": {k: asdict(t) for k, t in TRAITS.items()},
         "mirrors": {},
+        "outlets": {},
         "layouts": {},
         "relays": {},
         "buttons": {},
@@ -144,7 +160,9 @@ def generate(cfg, target, ca):
                 ),
                 "MultiFunctionalSensor",
             )
-            dni = add("mirror-" + i, d["name"], [part("main", caps, category)])
+            dni = add("mirror-" + i, mirror_name(d), [part("main", caps, category)])
+            if mode := outlet_mode(d):
+                mapping["outlets"][i] = mode
             mapping["mirrors"][dni] = i
             mapping["layouts"].setdefault(layout_key(d), dni)
             if "button" in features:

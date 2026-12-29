@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from .model import TRAITS, TTL
+from .model import TRAITS, TTL, can_request_control
 
 
 def revision(cfg):
@@ -66,8 +66,7 @@ def diagnostics(b):
                 "name": d["name"],
                 "origin": d["origin"],
                 "protected": bool(d.get("protected")),
-                "can_request": not d.get("protected")
-                and any(TRAITS[k].commands for k in d["traits"]),
+                "can_request": can_request_control(d),
                 "configured": bool(d.get("write")),
                 "traits": traits,
             }

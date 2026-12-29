@@ -83,6 +83,23 @@ Saving changes only the local file. Follow the [installation guide](../../README
 to check the configuration with `doctor`, update Edge profiles and rules as needed,
 and restart the receiver. Keep the [configuration and backup private](../../SECURITY.md#optional-local-setup).
 
+### Share a metered outlet
+
+The bridge groups HA entities by device. An MQTT `binary_sensor` with device class
+`power` supplies on/off feedback only. A `sensor` with class `power` supplies watts,
+and a separate `energy` sensor supplies the total. Only available traits are shared.
+If a device has exactly one switch and one feedback sensor, the switch takes
+precedence. Multiple switches or feedback channels require manual review.
+A managed device pauses if the selected binding changes.
+
+Feedback-only mirrors have `[status]` in their generated name. SmartThings may
+show a toggle for the standard switch capability. The driver ignores those
+commands and the receiver rejects write permissions on binary sensors. A metered
+outlet appears offline when relay feedback expires, even while readings arrive.
+A real HA `switch` requires active mode and explicit write permission for control.
+Keep protected devices read-only. Regenerate the private driver package for the
+new behavior and check it on an isolated hub before changing a live installation.
+
 ## Generate an example Edge package
 
 Use a fresh checkout where `local` does not exist. Both addresses refer to this host.
