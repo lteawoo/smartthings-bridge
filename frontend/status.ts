@@ -12,6 +12,8 @@ export type Field = {
   unit: string | null;
   value: string | number | null;
   at: number | null;
+  received_at?: number | null;
+  time_basis?: "edge_event" | "source" | null;
   writable?: boolean;
 };
 export type Device = {
@@ -96,6 +98,12 @@ export function sample(product: Product, en: boolean): Snapshot {
       value: status === "current" ? value : null,
       unit,
       status,
+      ...(b
+        ? {
+            received_at: now - (i === 2 && status === "current" ? 14 : age) + 1,
+            time_basis: i === 5 ? ("source" as const) : ("edge_event" as const),
+          }
+        : {}),
       at: now - (i === 2 && status === "current" ? 14 : age),
     });
     const field = measure(
@@ -274,4 +282,26 @@ export function reportTime(at: number | null | undefined) {
     " " +
     [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":")
   );
+}
+
+export function latestReceipt(d: Device, bridge: boolean) {
+  if (!bridge) return latestField(d);
+  return latestField({
+    ...d,
+    fields: d.fields.map((f) => ({ ...f, at: f.received_at ?? null })),
+  });
+}
+export function coverage(m: Device["meter"]) {
+  const used = m?.covered_s,
+    gaps = m?.skipped_s;
+  if (
+    used == null ||
+    gaps == null ||
+    used < 0 ||
+    gaps < 0 ||
+    !Number.isFinite(used + gaps) ||
+    used + gaps === 0
+  )
+    return null;
+  return (100 * used) / (used + gaps);
 }

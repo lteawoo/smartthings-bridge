@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import {
   state,
-  latestField,
+  latestReceipt,
+  coverage,
   reportTime,
   type Snapshot,
   type Device,
@@ -85,7 +86,7 @@ export function Diagnostics({
         ? "SmartThings"
         : "—";
   const issue = d?.fields.find((f) => f.status === state(d));
-  const last = d && latestField(d);
+  const last = d && latestReceipt(d, bridge);
   const hint = doc.stale
     ? t(
         "수집기 실행 상태와 파일 경로를 확인하세요.",
@@ -99,7 +100,9 @@ export function Diagnostics({
       : issue?.status === "stale"
         ? name(fieldKey(issue)) +
           " · " +
-          t("마지막 수신 ", "Last received ") +
+          (bridge
+            ? t("항목 기록 ", "Field updated ")
+            : t("마지막 수신 ", "Last received ")) +
           age(issue) +
           (d?.ttl ? " · " + t("기준 ", "Limit ") + seconds(d.ttl) : "")
         : issue?.status === "offline"
@@ -316,8 +319,8 @@ export function Diagnostics({
               />
               <small>
                 {t(
-                  "¹ 펌웨어 1.01.24에서만 제어 기능을 시험할 수 있습니다. 기본 설정에서는 꺼져 있으며 이 화면에서는 전원을 조작할 수 없습니다.",
-                  "¹ Experimental controls require firmware 1.01.24 and are off by default. This dashboard cannot switch power.",
+                  "B530-W 2.01.58은 호환 MQTT 연결이 필요합니다. 초기 설정과 제어는 지원하지 않습니다. ¹ B540-W 1.01.24 제어는 시험 기능이며 기본값은 꺼짐입니다.",
+                  "B530-W 2.01.58 requires a compatible MQTT connection. No pairing or control. ¹ B540-W 1.01.24 controls are experimental and off by default.",
                 )}
               </small>
             </>
@@ -356,6 +359,13 @@ export function Diagnostics({
     );
   }
   const m = d.meter;
+  const included = coverage(m);
+  const clockName = (f: Field) =>
+    f.time_basis === "edge_event"
+      ? t("허브 전송", "Hub sent")
+      : f.time_basis === "source"
+        ? t("원본", "Source")
+        : t("기록", "Report");
   const previewable = bridge || (d.ttl != null && !!m);
   const valid = /^\d+$/.test(ttl) && +ttl >= 30 && +ttl <= 86400;
   return (
@@ -482,7 +492,11 @@ export function Diagnostics({
               )}
             </div>
             <strong>
-              {last ? reportTime(last.at) : t("기록 없음", "No reports")}
+              {last
+                ? reportTime(last.at)
+                : bridge && d.fields.some((f) => f.at != null)
+                  ? t("수신 시각 미제공", "Time unavailable")
+                  : t("기록 없음", "No reports")}
             </strong>
           </div>
           {hint && (
@@ -498,7 +512,7 @@ export function Diagnostics({
                 <small>
                   {f.at == null
                     ? t("수신 기록 없음", "No reports")
-                    : reportTime(f.at)}
+                    : (bridge ? clockName(f) + " · " : "") + reportTime(f.at)}
                 </small>
               </div>
               <b>
@@ -529,7 +543,7 @@ export function Diagnostics({
             <>
               {m && (
                 <>
-                  <h3>{t("데이터 수신 간격", "Report intervals")}</h3>
+                  <h3>{t("전력 측정 간격", "Power intervals")}</h3>
                   <Row
                     label={t("수신 지연 기준", "Stale after")}
                     value={seconds(d.ttl)}
@@ -553,6 +567,24 @@ export function Diagnostics({
                           }) + " kWh"
                     }
                   />
+                  {included != null && (
+                    <div className="coverage">
+                      <div>
+                        <span>
+                          {t(
+                            "계산에 포함한 구간",
+                            "Coverage of measured intervals",
+                          )}
+                        </span>
+                        <b>{included.toFixed(1)}%</b>
+                      </div>
+                      <progress
+                        aria-label={t("계산 구간 비율", "Interval coverage")}
+                        max={100}
+                        value={included}
+                      />
+                    </div>
+                  )}
                   <Row
                     label={t("계산에 포함한 시간", "Time included")}
                     value={seconds(m?.covered_s)}
@@ -563,8 +595,8 @@ export function Diagnostics({
                   />
                   <small>
                     {t(
-                      "소비전력으로 계산한 추정치입니다. 기기의 누적 전력량과 다를 수 있습니다.",
-                      "Calculated from power readings. The plug’s energy counter may differ.",
+                      "연속 측정값으로 추정합니다. 120초 또는 지연 기준을 넘는 구간은 제외하며 HA 에너지 통계에는 보내지 않습니다.",
+                      "Gaps beyond 120 seconds or the stale limit are excluded. This estimate stays out of HA energy statistics.",
                     )}
                   </small>
                 </>

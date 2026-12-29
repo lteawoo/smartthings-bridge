@@ -605,7 +605,11 @@ function App() {
                 <span>{b ? ko("항목", "Attribute") : ko("모델", "Model")}</span>
                 <span>{ko("현재 값", "Value")}</span>
                 <span>{ko("상태", "Status")}</span>
-                <span>{ko("항목 수신", "Field report")}</span>
+                <span>
+                  {b
+                    ? ko("항목 시각", "Field time")
+                    : ko("항목 수신", "Field report")}
+                </span>
               </div>
               {list.map((d) => {
                 const f =

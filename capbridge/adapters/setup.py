@@ -89,7 +89,8 @@ def load_snapshot(path, instance, now):
         or doc.get("instance") != instance
         or not isinstance(doc.get("rows"), dict)
         or type(doc.get("created")) not in (int, float)
-        or not -10 <= now - doc["created"] <= 300
+        or not 0 < doc["created"] <= now + 10
+        or doc["created"] < now - 300
     ):
         raise ValueError("expired or invalid snapshot")
     for row in doc["rows"].values():
@@ -98,29 +99,84 @@ def load_snapshot(path, instance, now):
     return doc
 
 
-def restore(bridge, doc):
-    if doc["instance"] != bridge.cfg["instance"]:
-        raise ValueError("wrong instance")
-    for i, row in doc["rows"].items():
-        if i not in bridge.devices or bridge.devices[i]["origin"] != "st":
+def _snapshot_items(bridge, rows, now):
+    for i, row in rows.items():
+        device = bridge.devices.get(i)
+        if not device or device["origin"] != "st" or not isinstance(row, dict):
             raise ValueError("unmapped snapshot")
         for k, item in row.items():
-            if TRAITS[k].kind == "event":
-                continue
+            if k not in device["traits"] or TRAITS[k].kind == "event":
+                raise ValueError("unknown or non-persistent field")
+            if not isinstance(item, dict) or set(item) not in (
+                {"at", "value"},
+                {"at", "value", "unit"},
+            ):
+                raise ValueError("invalid measurement")
             stamp = item["at"]
-            checked = doc.get("created") if TRAITS[k].kind in ("state", "setting") else None
-            bridge.ingest(
-                "st",
-                i,
-                k,
-                item["value"],
-                stamp,
-                f"snapshot:{bridge.run}:{i}:{k}:{stamp}:{checked}",
-                stamp="source",
-                checked=checked,
-            )
-    if doc.get("created"):
-        bridge.last_check = doc["created"]
+            if type(stamp) not in (int, float) or not 0 < stamp <= now + 10:
+                raise ValueError("invalid measurement time")
+            unit = item.get("unit")
+            if TRAITS[k].choices and unit not in (None, ""):
+                raise ValueError("invalid state unit")
+            try:
+                value = value_of(k, item["value"], unit)
+            except OverflowError as exc:
+                raise ValueError("invalid measurement") from exc
+            yield i, k, stamp, value
+
+
+def restore(bridge, doc):
+    if (
+        not isinstance(doc, dict)
+        or doc.get("instance") != bridge.cfg["instance"]
+        or not isinstance(doc.get("rows"), dict)
+        or set(doc) - {"instance", "created", "rows"}
+    ):
+        raise ValueError("invalid snapshot")
+    created = doc.get("created")
+    now = bridge.clock()
+    if "created" in doc:
+        if (
+            type(created) not in (int, float)
+            or not 0 < created <= now + 10
+            or created < now - 300
+        ):
+            raise ValueError("expired or invalid snapshot")
+        if bridge.last_check is not None and created <= bridge.last_check:
+            return
+    # ingest commits each reading. Check the entire file before refreshing any state.
+    items = list(_snapshot_items(bridge, doc["rows"], now))
+    for i, k, stamp, value in items:
+        checked = created if TRAITS[k].kind in ("state", "setting") else None
+        result = bridge.ingest(
+            "st",
+            i,
+            k,
+            value,
+            stamp,
+            f"snapshot:{bridge.run}:{i}:{k}:{stamp}:{checked}",
+            stamp="source",
+            checked=checked,
+        )
+        if result == "duplicate" and created is not None and (i, k) in bridge.unavailable:
+            # A complete poll may confirm the same measurement after an omission.
+            # Keep its original timestamp and lifetime.
+            old = bridge.get(i, k)
+            if old and old["at"] == stamp and old["value"] == value:
+                bridge.unavailable.discard((i, k))
+    if created is not None:
+        # Only timestamped snapshots represent a complete source poll. The
+        # receiver may have accepted a newer hub report during collection.
+        for i, device in bridge.devices.items():
+            if device["origin"] != "st":
+                continue
+            for k in device["traits"]:
+                if TRAITS[k].kind == "event" or k in doc["rows"].get(i, {}):
+                    continue
+                old = bridge.get(i, k)
+                if old and not (old["stamp"] == "edge_event" and old["received"] > created):
+                    bridge.unavailable.add((i, k))
+        bridge.last_check = created
 
 
 async def poll(bridge):
@@ -136,10 +192,6 @@ async def poll(bridge):
                 snapshot, bridge.cfg, options.get("cli", "smartthings")
             )
             restore(bridge, doc)
-            for i, d in bridge.devices.items():
-                if d["origin"] == "st":
-                    for k in set(d["traits"]) - set(doc["rows"].get(i, {})):
-                        bridge.unavailable.add((i, k))
         except (
             OSError,
             ValueError,
