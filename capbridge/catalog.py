@@ -1,12 +1,11 @@
 """Reconcile metadata by stable IDs only. Physical controls stay opt-in."""
 
 from .adapters.rules import cli
-from .model import validate
+from .model import can_request_control, mirror_name, validate
 
 
 def review(cfg, request):
     """Build a human review list only. The UI cannot grant itself control."""
-    from .model import TRAITS
     from .monitor import revision
 
     if request.get("revision") != revision(cfg):
@@ -21,8 +20,7 @@ def review(cfg, request):
         d = cfg["devices"][key]
         action = row["action"]
         if action not in ("control", "readonly", "exclude") or (
-            action == "control"
-            and (d.get("protected") or not any(TRAITS[k].commands for k in d["traits"]))
+            action == "control" and not can_request_control(d)
         ):
             raise ValueError("unsupported selection")
         report[key] = action
@@ -62,8 +60,8 @@ def metadata(cfg, driver, devices, rooms):
             continue
         target = hits[0]
         diff = {}
-        if names and d["name"] != target.get("label"):
-            diff["label"] = d["name"]
+        if names and mirror_name(d) != target.get("label"):
+            diff["label"] = mirror_name(d)
         possible = [rid for rid, name in by_room.items() if name == d.get("area")]
         if areas and len(possible) == 1 and possible[0] != target.get("roomId"):
             diff["roomId"] = possible[0]

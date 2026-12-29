@@ -7,11 +7,12 @@ import unittest
 from datetime import UTC
 from pathlib import Path
 
+import yaml
 from lupa.lua54 import LuaRuntime, lua_type
 from test_core import demo
 
 from capbridge.adapters.edgepack import generate
-from capbridge.adapters.ha import HomeAssistant
+from capbridge.adapters.ha import HomeAssistant, service
 from capbridge.adapters.rules import plans
 from capbridge.core import Bridge
 from capbridge.service import Endpoint
@@ -30,6 +31,18 @@ class Driver(unittest.TestCase):
             )
             cfg["devices"]["lamp"]["write"] = ["switch", "level", "kelvin"]
             cfg["devices"]["shade"]["write"] = ["position"]
+            for outlet, domain in (("control", "switch"), ("display", "binary_sensor")):
+                cfg["devices"][outlet] = {
+                    "origin": "ha",
+                    "name": outlet.title(),
+                    "traits": ["switch", "power", "energy"],
+                    "entities": {
+                        "switch": f"{domain}.{outlet}",
+                        "power": f"sensor.{outlet}_power",
+                        "energy": f"sensor.{outlet}_energy",
+                    },
+                    "write": ["switch"] if domain == "switch" else [],
+                }
             mapping = generate(cfg, path / "driver", path / "root")
             b = Bridge(cfg)
             self.addCleanup(b.close)
@@ -44,6 +57,12 @@ class Driver(unittest.TestCase):
                 ("sensor.room_humidity", "47", {"unit_of_measurement": "%"}),
                 ("light.study", "on", {"brightness": 204, "color_temp_kelvin": 2800}),
                 ("cover.blind", "open", {"current_position": 70}),
+                ("binary_sensor.display", "on", {}),
+                ("sensor.display_power", "0", {"unit_of_measurement": "W"}),
+                ("sensor.display_energy", "100", {"unit_of_measurement": "Wh"}),
+                ("switch.control", "off", {}),
+                ("sensor.control_power", "7", {"unit_of_measurement": "W"}),
+                ("sensor.control_energy", "2.5", {"unit_of_measurement": "kWh"}),
                 ("event.remote", "now", {"event_type": "double"}),
             ]:
                 ha.update(
@@ -63,8 +82,13 @@ class Driver(unittest.TestCase):
                     {k: convert(v) for k, v in val.items()} if lua_type(val) == "table" else val
                 )
 
+            commands = []
+
             def call(token, raw):
-                return json.dumps(edge.packet(cfg["hub"], token, json.loads(raw)))
+                body = json.loads(raw)
+                if body["op"] == "command":
+                    commands.append(body["id"])
+                return json.dumps(edge.packet(cfg["hub"], token, body))
 
             g = lua.globals()
             g.http = call
@@ -134,6 +158,74 @@ class Driver(unittest.TestCase):
                 [("level", 30), ("position", 20)],
             )
             self.assertFalse(b.take("ha"))
+
+            # Two metered HA devices produce separate, single-component mirrors.
+            nodes = {row["dni"]: pos for pos, row in enumerate(mapping["nodes"], 1)}
+            commands.clear()
+            for alias, expected in [("display", ("on", 0, 0.1)), ("control", ("off", 7, 2.5))]:
+                dni = "capbridge-demo-mirror-" + alias
+                profile = path / "driver" / "profiles" / (dni + ".yml")
+                components = yaml.safe_load(profile.read_text(encoding="utf-8"))["components"]
+                self.assertEqual(len(components), 1)
+                self.assertEqual(
+                    {c["id"] for c in components[0]["capabilities"]},
+                    {"switch", "powerMeter", "energyMeter"},
+                )
+                actual = tuple(
+                    g.driver.events[dni + "/" + k] for k in ("switch", "power", "energy")
+                )
+                self.assertEqual(actual, expected)
+            display = nodes["capbridge-demo-mirror-display"]
+            control = nodes["capbridge-demo-mirror-control"]
+            self.assertIn("[status]", g.driver.devices[display].label)
+            lua.execute(f'act({display},"switch","off")')
+            self.assertFalse(commands)
+            lua.execute(f'act({control},"switch","on")')
+            self.assertEqual(commands, ["control"])
+            (request,) = b.take("ha")
+            self.assertEqual(request["id"], "control")
+            action = service(b.devices[request["id"]], request["key"], request["value"])
+            self.assertEqual(action["service"], "turn_on")
+            self.assertEqual(action["service_data"], {"entity_id": "switch.control"})
+            ha.update({"entity_id": "binary_sensor.display", "state": "unavailable"})
+            lua.execute("step()")
+            self.assertFalse(g.driver.devices[display].connected)
+            self.assertTrue(g.driver.devices[control].connected)
+            ha.update(
+                {"entity_id": "binary_sensor.display", "state": "on", "last_updated": now}, True
+            )
+            lua.execute("step()")
+            self.assertTrue(g.driver.devices[display].connected)
+            ha.update({"entity_id": "switch.control", "state": "unavailable"})
+            lua.execute("step()")
+            self.assertFalse(g.driver.devices[control].connected)
+
+            # A newly discovered, read-only outlet may reuse the control profile.
+            b.register_mirrors(
+                {
+                    "extra": {
+                        "origin": "ha",
+                        "name": "Extra",
+                        "traits": ["switch", "power", "energy"],
+                        "entities": {
+                            "switch": "binary_sensor.extra",
+                            "power": "sensor.extra_w",
+                            "energy": "sensor.extra_kwh",
+                        },
+                        "protected": True,
+                    }
+                }
+            )
+            ha.refresh()
+            ha.update({"entity_id": "binary_sensor.extra", "state": "off", "last_updated": now})
+            lua.execute("step()")
+            extra = len(g.driver.devices)
+            self.assertEqual(extra, len(mapping["nodes"]) + 1)
+            self.assertIn("[status]", g.driver.devices[extra].label)
+            self.assertTrue(g.driver.devices[extra].connected)
+            self.assertEqual(g.driver.devices[extra].profile, g.driver.devices[control].profile)
+            lua.execute(f'act({extra},"switch","on")')
+            self.assertEqual(commands, ["control"])
 
     def test_typed_rules(self):
         cfg = demo()

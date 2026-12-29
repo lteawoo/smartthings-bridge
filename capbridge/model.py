@@ -81,6 +81,24 @@ def value_of(key, value, unit=None, *, command=False):
     return value
 
 
+def status_switch(device):
+    return device["origin"] == "ha" and device["entities"].get("switch", "").startswith(
+        "binary_sensor."
+    )
+
+
+def can_request_control(device):
+    return not device.get("protected") and any(
+        TRAITS[k].commands and not (k == "switch" and status_switch(device))
+        for k in device["traits"]
+    )
+
+
+def mirror_name(device):
+    name = device["name"]
+    return name + " [status]" if status_switch(device) else name
+
+
 def validate(cfg):
     if not KEY.fullmatch(cfg.get("instance", "")) or len(cfg["instance"]) > 20:
         raise ValueError("invalid bridge instance")

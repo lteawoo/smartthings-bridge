@@ -88,6 +88,7 @@ local function poll(driver)
     local dni="capbridge-"..cfg.instance.."-mirror-"..row.id:gsub("_","-")
     if profile and not cfg.mirrors[dni] then
       cfg.mirrors[dni]=row.id
+      if row.outlet and row.outlet~="" then cfg.outlets[row.id]=row.outlet end
       if row.layout:find(":button") then cfg.buttons[row.id]=true end
       table.insert(cfg.nodes,{dni=dni,name=row.name,profile=profile})
     end
@@ -104,7 +105,9 @@ local function poll(driver)
         any=true
         if old[k]~=v then emit(dev,k,v) end
       end
-      if any or cfg.buttons[id] then dev:online() else dev:offline() end
+      -- Meter values can outlive the relay. Do not show stale feedback as online.
+      if cfg.outlets[id] and not row.switch then dev:offline()
+      elseif any or cfg.buttons[id] then dev:online() else dev:offline() end
       last[dni]=row
       for _,e in ipairs(r.events or {}) do
         if e.id==id then emit(dev,e.key,e.value) end
@@ -138,6 +141,12 @@ local function receive(driver,dev,cmd)
   elseif cfg.mirrors[dni] then
     op="command"; id=cfg.mirrors[dni]
     k=cfg.commands[cmd.command]
+    if k=="switch" and cfg.outlets[id]=="status" then
+      -- Standard switch presentations can offer a toggle even for a status view.
+      local observed=(last[dni] or {}).switch
+      if observed then emit(dev,"switch",observed) end
+      return
+    end
     if k=="switch" or k=="shade" then v=cmd.command
     elseif cmd.command=="setColor" and type(args.color)=="table" then
       k="hs"; v={args.color.hue,args.color.saturation}

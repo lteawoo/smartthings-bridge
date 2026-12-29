@@ -15,6 +15,8 @@ def detect(entity):
     name = entity["entity_id"]
     domain = name.split(".", 1)[0]
     kind = entity.get("device_class") or entity.get("original_device_class")
+    if domain == "binary_sensor" and kind == "power" and entity.get("platform") == "mqtt":
+        return ["switch"]
     if domain in ("sensor", "binary_sensor"):
         tag = {
             "door": "contact",
@@ -69,7 +71,17 @@ def inventory(registry):
         ):
             continue
         for feature in detect(e):
-            groups.setdefault(did, {}).setdefault(feature, []).append(e["entity_id"])
+            handles = groups.setdefault(did, {}).setdefault(feature, [])
+            if e["entity_id"] not in handles:
+                handles.append(e["entity_id"])
+    for features in groups.values():
+        # A single outlet can expose both switch control and relay feedback.
+        # Multiple channels must go through explicit binding review.
+        handles = features.get("switch", [])
+        if len(handles) == 2:
+            primary = [handle for handle in handles if handle.startswith("switch.")]
+            if len(primary) == 1 and any(h.startswith("binary_sensor.") for h in handles):
+                features["switch"] = primary
     return groups
 
 
