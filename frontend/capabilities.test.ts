@@ -106,3 +106,18 @@ equal(
   reportTime(new Date(2026, 0, 2, 3, 4, 5).getTime() / 1000),
   "01/02 03:04:05",
 );
+
+import { latestReceipt, coverage } from "./status.ts";
+equal(latestReceipt(device(recent), true), undefined);
+equal(latestReceipt(device(recent), false)?.at, 100);
+equal(
+  latestReceipt(
+    device({ ...recent, received_at: 102 }, { ...earlier, received_at: 105 }),
+    true,
+  )?.at,
+  105,
+);
+equal(coverage({ covered_s: 0, skipped_s: 0 }), null);
+equal(coverage({ covered_s: 0, skipped_s: 600 }), 0);
+equal(coverage({ covered_s: 60, skipped_s: 180 }), 25);
+equal(coverage({ covered_s: 100 }), null);

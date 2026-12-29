@@ -30,6 +30,20 @@ class Projection(unittest.TestCase):
         self.report.write_text(json.dumps(self.doc))
         return snapshot(self.report, self.b.clock() + offset)
 
+    def test_report_clock_is_not_receipt_time(self):
+        power = self.doc["items"][0]["traits"]["power"]
+        self.assertEqual(power["received_at"], self.b.clock())
+        power.update(at=self.b.clock() - 12, source="edge_event")
+        row = self.read()["devices"][0]["fields"][1]
+        self.assertEqual(row["received_at"] - row["at"], 12)
+        self.assertEqual(row["time_basis"], "edge_event")
+        power.pop("received_at")
+        power.update(source="private")
+        row = self.read()["devices"][0]["fields"][1]
+        self.assertIsNone(row["received_at"])
+        self.assertIsNone(row["time_basis"])
+        self.assertEqual(row["at"], self.b.clock() - 12)
+
     def test_stable_ids_and_closed_projection(self):
         self.doc["token"] = "sensitive"
         self.doc["items"][0]["traits"]["power"]["value"] = "sensitive"

@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .model import TRAITS, validate, value_of
 
+OBSERVED = ("switch", "energy", "power")
+
 
 def bindings(cfg, rows):
     devices = validate(cfg)
@@ -50,7 +52,7 @@ def compare(cfg, rows):
     result = {}
     for row in rows:
         alias, k = row["alias"], row["trait"]
-        if k not in devices[alias]["traits"] or k not in ("switch", "energy", "power"):
+        if k not in devices[alias]["traits"] or k not in OBSERVED:
             raise ValueError("unselected comparison")
         values = []
         for side in ("source", "candidate"):
@@ -77,9 +79,14 @@ def compare(cfg, rows):
 def observation(cfg):
     path = Path(cfg["data"]) / "bridge.sqlite"
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        checks, online, samples, denied, boots = db.execute(
-            "SELECT sum(checks),sum(hub_online),sum(samples),sum(denied),sum(boots) FROM windows"
-        ).fetchone()
+        # The receiver can accept an event before the first monitor tick.
+        checks = online = samples = denied = boots = 0
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='windows'"
+        ).fetchone():
+            checks, online, samples, denied, boots = db.execute(
+                "SELECT sum(checks),sum(hub_online),sum(samples),sum(denied),sum(boots) FROM windows"
+            ).fetchone()
         summary = {
             "checks": checks or 0,
             "online_checks": online or 0,
@@ -87,29 +94,45 @@ def observation(cfg):
             "denied": denied or 0,
             "boots": boots or 0,
         }
-        # Arrival times and event times are different clocks. Measure only
-        # intervals between observed arrivals, without assuming a report rate.
+        # Edge timestamps are assigned by the driver, not by the physical device.
+        # A repeated value in the same second need not be a transport duplicate.
+        db.row_factory = sqlite3.Row
         rows = db.execute(
-            """WITH arrivals AS (
-                SELECT id, k, at, seen,
-                       seen - lag(seen) OVER (PARTITION BY id,k ORDER BY seen,rowid) AS gap
+            """WITH readings AS (
+                SELECT id, k, at, seen, rowid AS sequence,
+                       CASE WHEN k='switch' THEN val ELSE cast(val AS REAL) END AS val
                 FROM evidence
+            ), arrivals AS (
+                SELECT id, k, at, seen, val,
+                       lag(at) OVER w AS prior_at, lag(val) OVER w AS prior_val,
+                       seen - lag(seen) OVER w AS gap
+                FROM readings
+                WINDOW w AS (PARTITION BY id,k ORDER BY seen,sequence)
             )
-            SELECT id,k,count(*),min(at),max(at),max(seen),avg(gap),max(gap)
+            SELECT id AS alias, k AS trait, count(*) AS count,
+                   min(at) AS first, max(at) AS last, max(seen) AS last_received,
+                   avg(gap) AS mean_gap_seconds, max(gap) AS max_gap_seconds,
+                   min(seen-at) AS min_clock_offset_seconds,
+                   max(seen-at) AS max_clock_offset_seconds,
+                   count(CASE WHEN at < prior_at THEN 1 END) AS edge_time_reversals,
+                   count(CASE WHEN at = prior_at AND val = prior_val THEN 1 END)
+                       AS repeated_reports,
+                   count(CASE WHEN at = prior_at AND val != prior_val THEN 1 END)
+                       AS same_second_changes,
+                   count(CASE WHEN k='energy' AND val < prior_val
+                              THEN 1 END) AS energy_decreases,
+                   max(CASE WHEN k='energy' AND val < prior_val THEN prior_val-val END)
+                       AS largest_decrease_kwh
             FROM arrivals GROUP BY id,k ORDER BY id,k"""
         )
-        summary["events"] = [
-            {
-                "alias": i,
-                "trait": k,
-                "count": n,
-                "first": a,
-                "last": b,
-                "last_received": seen,
-                "mean_gap_seconds": mean,
-                "max_gap_seconds": maximum,
-            }
-            for i, k, n, a, b, seen, mean, maximum in rows
+        summary["events"] = [dict(row) for row in rows]
+        recorded = {(row["alias"], row["trait"]) for row in summary["events"]}
+        summary["unobserved"] = [
+            {"alias": alias, "trait": trait}
+            for alias, device in cfg["devices"].items()
+            if device["origin"] == "st"
+            for trait in device["traits"]
+            if trait in OBSERVED and (alias, trait) not in recorded
         ]
         return summary
 
@@ -129,7 +152,10 @@ def reconcile_samples(cfg, doc):
     path = Path(cfg["data"]) / "bridge.sqlite"
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         for row in doc:
-            source = row["source"]
+            source = row.get("source")
+            if not source or source.get("value") is None:
+                rows.append({**row, "candidate": None})
+                continue
             at = source["at"]
             hit = db.execute(
                 """select at,val from evidence where id=? and k=? and at between ? and ?

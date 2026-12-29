@@ -91,6 +91,12 @@ def _project(doc, now):
                     "id": key,
                     "status": state,
                     "at": stamp,
+                    "received_at": _timestamp(row["received_at"])
+                    if row.get("received_at") is not None and stamp is not None
+                    else None,
+                    "time_basis": row.get("source")
+                    if row.get("source") in ("source", "edge_event")
+                    else None,
                     "unit": TRAITS[key].unit or None,
                     "value": None,
                     "writable": (
@@ -143,6 +149,8 @@ def _demo(now):
                     if value is None
                     else "current",
                     "at": now - age if age is not None else None,
+                    "received_at": now - age + 1 if age is not None else None,
+                    "time_basis": "edge_event" if uid != "lamp" else "source",
                     "writable": False,
                 }
             )

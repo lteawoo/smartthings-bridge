@@ -7,7 +7,7 @@ from test_core import demo
 from test_portable import registry
 
 from capbridge.adapters.ha import HomeAssistant
-from capbridge.adapters.setup import probe
+from capbridge.adapters.setup import probe, restore
 from capbridge.audit import bindings, compare, evidence, observation, reconcile_samples
 from capbridge.core import Bridge
 from capbridge.model import validate
@@ -136,6 +136,116 @@ class Migration(unittest.TestCase):
             b = Bridge(cfg, db, clock=lambda: 1000 + 8 * 86400)
             b.close()
             self.assertFalse(observation(cfg)["events"])
+
+    def test_unobserved_field_is_not_a_zero_or_a_missing_packet(self):
+        with TemporaryDirectory() as folder:
+            cfg = demo()
+            cfg.update(data=folder, observe_events=True)
+            b = Bridge(cfg, Path(folder) / "bridge.sqlite", clock=lambda: 1000)
+            try:
+                evidence(b, "meter", "power", 0, 1001)
+                evidence(b, "meter", "power", 0.0, 1001)
+                evidence(b, "meter", "power", 1, 1001)
+                evidence(b, "meter", "energy", 5, 998)
+                evidence(b, "meter", "energy", 4.99995, 999)
+                evidence(b, "meter", "energy", 5, 997)
+            finally:
+                b.close()
+            report = observation(cfg)
+            self.assertEqual(report["unobserved"], [{"alias": "meter", "trait": "switch"}])
+            energy, power = report["events"]
+            self.assertEqual(power["repeated_reports"], 1)
+            self.assertEqual(power["same_second_changes"], 1)
+            self.assertEqual(power["min_clock_offset_seconds"], -1)
+            self.assertEqual(energy["max_clock_offset_seconds"], 3)
+            self.assertEqual(energy["edge_time_reversals"], 1)
+            self.assertEqual(energy["energy_decreases"], 1)
+            self.assertAlmostEqual(energy["largest_decrease_kwh"], 0.00005)
+            self.assertIsNone(power["largest_decrease_kwh"])
+            self.assertEqual(
+                reconcile_samples(cfg, [{"alias": "meter", "trait": "power", "source": None}])[
+                    "meter"
+                ]["power"],
+                {"missing": 1},
+            )
+
+    def test_full_snapshot_omission_recovery_and_replay(self):
+        cfg = demo()
+        cfg["mode"] = "active"
+        cfg["devices"]["meter"]["write"] = ["switch"]
+        b = Bridge(cfg, clock=lambda: 1000)
+        self.addCleanup(b.close)
+        b.last_edge = 1000
+        row = {"switch": {"value": "on", "at": 950}, "power": {"value": 0, "at": 920}}
+
+        def apply(created, fields):
+            restore(b, {"instance": "demo", "created": created, "rows": {"meter": fields}})
+
+        apply(970, row)
+        apply(980, {})
+        apply(970, row)
+        for k in row:
+            self.assertFalse(b.get("meter", k)["fresh"])
+        with self.assertRaisesRegex(ValueError, "current source state"):
+            b.command("ha", "meter", "switch", "off", "test")
+        apply(990, row)
+        for k in row:
+            self.assertTrue(b.get("meter", k)["fresh"])
+        self.assertEqual(b.get("meter", "power")["checked"], 920)
+        self.assertEqual(b.get("meter", "switch")["checked"], 990)
+        b.ingest("st", "meter", "power", 10, 999, "edge", stamp="edge_event")
+        apply(995, {})
+        self.assertTrue(b.get("meter", "power")["fresh"])
+        self.assertFalse(b.get("meter", "switch")["fresh"])
+        with self.assertRaisesRegex(ValueError, "expired"):
+            apply(500, row)
+
+    def test_invalid_snapshot_cannot_partially_reenable_controls(self):
+        cfg = demo()
+        cfg["mode"] = "active"
+        cfg["devices"]["meter"]["write"] = ["switch"]
+        b = Bridge(cfg, clock=lambda: 1000)
+        self.addCleanup(b.close)
+        b.last_edge = 1000
+        switch = {"switch": {"value": "on", "at": 990}}
+        restore(b, {"instance": "demo", "created": 990, "rows": {"meter": switch}})
+        restore(b, {"instance": "demo", "created": 991, "rows": {}})
+        initial = b.db.total_changes
+        for tail in [
+            {"unknown": {}},
+            {"climate": {}},
+            {"meter": {**switch, "other": {}}},
+            {"meter": {**switch, "energy": None}},
+            {"meter": {**switch, "power": {"at": 990}}},
+            {"meter": {**switch, "energy": {"at": 990, "value": 2, "unit": "W"}}},
+            {"meter": {**switch, "power": {"at": 990, "value": True}}},
+            {"meter": {**switch, "power": {"at": float("nan"), "value": 1}}},
+            {"meter": {**switch, "power": {"at": 1011, "value": 1}}},
+            {"meter": {**switch, "power": {"at": 990, "value": 1, "bad": 0}}},
+        ]:
+            with self.subTest(tail=tail):
+                with self.assertRaises(ValueError):
+                    restore(
+                        b,
+                        {"instance": "demo", "created": 995, "rows": {"meter": switch, **tail}},
+                    )
+                self.assertEqual(b.db.total_changes, initial)
+                self.assertEqual(b.last_check, 991)
+                self.assertFalse(b.get("meter", "switch")["fresh"])
+                with self.assertRaisesRegex(ValueError, "current source state"):
+                    b.command("ha", "meter", "switch", "off", "test")
+        restore(
+            b,
+            {
+                "instance": "demo",
+                "created": 995,
+                "rows": {
+                    "meter": {**switch, "energy": {"at": 990, "value": 500, "unit": "Wh"}}
+                },
+            },
+        )
+        self.assertTrue(b.get("meter", "switch")["fresh"])
+        self.assertEqual(b.get("meter", "energy")["value"], 0.5)
 
     def test_probe_redacts(self):
         with patch("capbridge.adapters.setup.snapshot", side_effect=RuntimeError("secret")):

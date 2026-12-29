@@ -1603,3 +1603,29 @@ header .diagnostics {
   white-space: nowrap;
   font-size: 13px;
 }
+
+.coverage {
+  padding: 12px 0 16px;
+  border-top: 1px solid var(--rule);
+}
+.coverage > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.coverage progress {
+  width: 100%;
+  height: 7px;
+  display: block;
+  margin-top: 10px;
+  accent-color: var(--accent);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.coverage progress::-webkit-progress-bar {
+  background: var(--rule);
+}
+.coverage progress::-webkit-progress-value {
+  background: var(--accent);
+}

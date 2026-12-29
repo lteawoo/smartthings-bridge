@@ -41,6 +41,7 @@ def diagnostics(b):
                 if not a["fresh"]
                 else "current",
                 "at": a["at"] if a else None,
+                "received_at": a["received"] if a else None,
                 "valid_until": a["checked"] + d.get("ttl", {}).get(k, TTL[TRAITS[k].kind])
                 if a
                 else None,
