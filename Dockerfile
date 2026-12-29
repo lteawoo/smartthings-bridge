@@ -1,4 +1,4 @@
-FROM node:24-slim AS dashboard
+FROM node:26-slim AS dashboard
 WORKDIR /ui
 RUN npm install -g pnpm@11.25.0 --ignore-scripts --no-audit --no-fund
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
